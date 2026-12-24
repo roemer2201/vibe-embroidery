@@ -33,6 +33,16 @@ class StitchType(enum.Enum):
     FILL_SATIN = "fill_satin"  # rows with a satin border on top
     BORDER = "border"  # satin line along the outline only
     RUN = "run"  # running stitch along the line or outline
+    APPLIQUE = "applique"  # a piece of fabric, sewn on along its edge
+
+
+class CoverStitch(enum.Enum):
+    """How the raw edge of an applique is covered."""
+
+    SATIN = "satin"
+    ZIGZAG = "zigzag"
+    BLANKET = "blanket"
+    RUN = "run"  # triple stitch only, the edge stays visible
 
 
 @dataclass(frozen=True)
@@ -53,6 +63,10 @@ class StitchSettings:
     # Running stitch
     run_length: float = 2.5
     run_passes: int = 1  # 1 = single, 2 = there and back, 3 = triple stitch
+    # Applique
+    cover: CoverStitch = CoverStitch.SATIN
+    cover_width: float = 3.5
+    trim_in_place: bool = True  # stop after the tack-down so that the fabric can be cut
     # Common
     pull_compensation: float | None = None
     underlay: int | None = None  # 0 = none .. 3 = heavy
@@ -69,6 +83,11 @@ class ShapeElement:
     id: str = field(default_factory=new_id)
     group: str = ""
     visible: bool = True
+    patch: str = "#d9c7a8"  # colour of the fabric piece, only used by appliques
+
+    @property
+    def is_applique(self) -> bool:
+        return self.settings.stitch_type is StitchType.APPLIQUE and self.is_area
 
     @property
     def is_area(self) -> bool:

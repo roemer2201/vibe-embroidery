@@ -49,6 +49,15 @@ class StitchRun:
         return replace(self, points=self.points @ matrix[:, :2].T + matrix[:, 2])
 
 
+class Role(enum.Enum):
+    """The purpose of a step. Appliques need the user to act after some of them."""
+
+    NORMAL = "normal"
+    PLACEMENT = "placement"  # afterwards: lay the fabric on the marked place
+    TACKDOWN = "tackdown"  # afterwards: cut off the excess fabric
+    COVER = "cover"  # covers the edge of the fabric
+
+
 @dataclass(frozen=True, eq=False)
 class PlanStep:
     """One run together with its thread and the element it belongs to."""
@@ -56,6 +65,7 @@ class PlanStep:
     thread: Thread
     run: StitchRun
     element_id: str = ""
+    role: Role = Role.NORMAL
 
 
 # Values of FlatPlan.kind: how the needle arrived at a penetration.
@@ -96,6 +106,7 @@ class ColourBlock:
     first_step: int
     last_step: int  # inclusive
     stitches: int
+    role: Role = Role.NORMAL
 
 
 @dataclass(frozen=True)
@@ -168,7 +179,7 @@ class StitchPlan:
                 last = blocks[-1]
                 blocks[-1] = replace(last, last_step=index, stitches=last.stitches + len(step.run))
             else:
-                blocks.append(ColourBlock(step.thread, index, index, len(step.run)))
+                blocks.append(ColourBlock(step.thread, index, index, len(step.run), step.role))
         return tuple(blocks)
 
     @cached_property

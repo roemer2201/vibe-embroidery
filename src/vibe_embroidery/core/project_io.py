@@ -21,6 +21,7 @@ from shapely.geometry.base import BaseGeometry
 
 from vibe_embroidery.core.document import DEFAULT_BACKGROUND, Document, Group
 from vibe_embroidery.core.elements import (
+    CoverStitch,
     Element,
     ShapeElement,
     StitchElement,
@@ -132,6 +133,7 @@ def _element_to_dict(element: Element) -> dict[str, Any]:
             "kind": "shape",
             **common,
             "settings": settings_to_dict(element.settings),
+            "patch": element.patch,
             "geometry": _geometry_to_dict(element.geometry),
         }
     return {
@@ -160,6 +162,7 @@ def _element_from_dict(data: Mapping[str, Any]) -> Element:
         return ShapeElement(
             geometry=shape(data["geometry"]),
             settings=settings_from_dict(data["settings"]),
+            patch=str(data.get("patch", "#d9c7a8")),
             **common,
         )
     if data["kind"] == "stitches":
@@ -192,11 +195,16 @@ def thread_from_dict(data: Mapping[str, Any]) -> Thread:
 
 
 def settings_to_dict(settings: StitchSettings) -> dict[str, Any]:
-    return {**asdict(settings), "stitch_type": settings.stitch_type.value}
+    return {
+        **asdict(settings),
+        "stitch_type": settings.stitch_type.value,
+        "cover": settings.cover.value,
+    }
 
 
 def settings_from_dict(data: Mapping[str, Any]) -> StitchSettings:
     known = set(StitchSettings.__dataclass_fields__)
     values = {k: v for k, v in data.items() if k in known}
     values["stitch_type"] = StitchType(values.get("stitch_type", StitchType.FILL.value))
+    values["cover"] = CoverStitch(values.get("cover", CoverStitch.SATIN.value))
     return StitchSettings(**values)
