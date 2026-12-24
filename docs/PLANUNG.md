@@ -18,6 +18,7 @@ Stand der Planung: 24.12.2026
 | A3 | Bilder in Stickdateien umwandeln | Zwei Verfahren: Grafiken (Flächen) und Strichzeichnungen (Linien) |
 | A4 | Monogramme | Schriften, Layouts mit 1 bis 3 Buchstaben, Rahmenformen, dazu freie Schriftzüge |
 | A5 | Formate DST und JEF | Lesen und Schreiben, mit automatischer Prüfung jeder geschriebenen Datei |
+| A6 | Bilder als Applikation (mehrlagig), nachträglich ergänzt | Eigene Stichart mit Platzierungslinie, Heftlinie und Abdecknaht je Stofflage, dazu Ablaufplan und Schnittvorlage |
 
 ### Festlegungen aus der Rückfrage
 
@@ -38,8 +39,8 @@ Stand der Planung: 24.12.2026
 
 ### Vorerst keine Ziele
 
-Fotostickerei, Applikationen, freies Bearbeiten einzelner Knotenpunkte, weitere Dateiformate
-(PES, VP3 usw.) und das editierbare Janome-Format JEF+. Die Architektur soll sie aber nicht verbauen.
+Fotostickerei, freies Bearbeiten einzelner Knotenpunkte, weitere Dateiformate (PES, VP3 usw.)
+und das editierbare Janome-Format JEF+. Die Architektur soll sie aber nicht verbauen.
 
 ---
 
@@ -181,7 +182,32 @@ Entscheidend für Monogramme und Logos. Der Umriss wird automatisch in Säulen z
 4. Ausführung wählbar: Laufstich einfach, doppelt oder dreifach, oder Satin in fester oder
    gemessener Breite. Dicke Bereiche werden als Fläche gestickt.
 
-### 4.5 Monogramme
+### 4.5 Applikationen (mehrlagige Stickdateien)
+
+Statt eine Fläche auszusticken, wird ein Stück Stoff aufgenäht. Je Stofflage entstehen drei Schritte:
+
+| Schritt | Was die Maschine stickt | Was danach zu tun ist |
+| --- | --- | --- |
+| 1 Platzierungslinie | Umriss als Laufstich | Stoff auflegen, sodass die Linie ganz bedeckt ist |
+| 2 Heftlinie | Umriss knapp innerhalb, hält den Stoff fest | Überstehenden Stoff knapp neben der Naht abschneiden |
+| 3 Abdecknaht | Satin, Zickzack oder Langettenstich über die Stoffkante | - |
+
+- **Stopps:** Jeder Schritt bekommt eine eigene Farbe, weil die Maschine bei jedem Farbwechsel anhält [A1], [A2].
+  Der Einfarbmodus der MC550E stickt dagegen ohne Halt durch und muss ausgeschaltet sein [A2].
+  Der Ablaufplan weist darauf hin.
+- **Mehrere Lagen:** Gestickt wird von hinten nach vorn. Eine untere Lage reicht ein Stück unter die obere.
+  Wo eine obere Lage die Kante verdeckt, entfällt nur die Abdecknaht der unteren. Platzierungs- und Heftlinie
+  bleiben vollständig. So arbeiten auch kommerzielle Programme [A3]. Das wird bei jeder Änderung neu
+  berechnet, Lagen lassen sich also frei verschieben und umsortieren.
+- **Aus Bildern:** Je Farbe wählbar, ob sie als Applikation, als Stickerei oder gar nicht umgesetzt wird.
+  Große Flächen werden als Applikation vorgeschlagen, kleine Details als Stickerei darauf.
+  Löcher, in denen eine obere Lage sitzt, bleiben im unteren Stoffstück geschlossen.
+- **Vorgeschnittener Stoff:** Wahlweise entfällt der Halt zum Abschneiden. Dafür gibt es eine
+  **Schnittvorlage im Maßstab 1:1** als SVG, zum Ausdrucken oder für einen Schneideplotter.
+- **Ablaufplan:** Liste aller Farbwechsel mit der jeweiligen Handlung, zum Ausdrucken.
+- Nebeneffekt: Auch Monogramm-Buchstaben lassen sich so als Stoffapplikation ausführen.
+
+### 4.6 Monogramme
 
 - Layouts: ein Buchstabe, zwei Buchstaben, drei Buchstaben klassisch (Mitte größer), gleich groß,
   rund und als Raute, dazu Schriftzug in einer Zeile oder im Bogen.
@@ -189,7 +215,7 @@ Entscheidend für Monogramme und Logos. Der Umriss wird automatisch in Säulen z
 - Schriften: mitgelieferte freie Schriften (Open Font License) und alle auf dem Rechner installierten.
 - Mindeststrichbreite, damit feine Haarlinien von Schreibschriften stickbar bleiben.
 
-### 4.6 Standardwerte
+### 4.7 Standardwerte
 
 | Parameter | Standard | Herkunft |
 | --- | --- | --- |
@@ -202,6 +228,8 @@ Entscheidend für Monogramme und Logos. Der Umriss wird automatisch in Säulen z
 | Unterlage Füllstich | quer, dreifacher Reihenabstand | [P3] |
 | Unterlage Schrift | unter 5 mm Höhe keine, bis 10 mm Mittellauf, darüber Randlauf | [P6] |
 | Unterlage Säulen | Mittellauf bei 2 bis 3 mm Breite, Zickzack bei breiten Säulen | [P7] |
+| Applikation: Lage der Abdecknaht | mittig auf der Kante, Langettenstich 1,5 mm nach innen versetzt | [A4] |
+| Applikation: Überdeckung an Lagen | halbe Breite der Abdecknaht | [A5] |
 
 **Vorsicht bei Dichteangaben:** Manche Programme messen den Abstand jeder Reihe, andere nur jeder
 zweiten. Ein Wert von 0,4 mm kann deshalb zwei verschiedene Dichten bedeuten. In der Anwendung ist
@@ -245,6 +273,7 @@ Sie ersetzen keinen Probestick auf dem echten Stoff.
 | Stichgeneratoren | Messung: Deckung der Fläche, Stiche außerhalb der Form, kürzester und längster Stich |
 | Monogramme | Alle mitgelieferten Schriften mit allen Buchstaben, inklusive Umlauten |
 | Bildumwandlung | Synthetische Testbilder mit bekannter Lösung |
+| Applikationen | Reihenfolge der Schritte, Halt zwischen allen Schritten, keine Abdecknaht unter einer oberen Lage |
 | Oberfläche | Automatisierte Bedienung ohne Bildschirm, dazu Sichtprüfung von Bildschirmfotos |
 | Plattformen | GitHub Actions unter Ubuntu und Windows, Start der fertigen Pakete als Test |
 
@@ -259,9 +288,9 @@ Oberfläche liegen in einer getrennten Übersetzungsdatei.
 | --- | --- | --- |
 | 1 Grundlage | Projektgerüst, Garne, Rahmen, Datenmodell, DST/JEF | Dateien überstehen Lesen und Schreiben unverändert |
 | 2 Stichgeneratoren | Laufstich, Füllstich, Satin, Unterlage, Reihenfolge | Messwerte für Deckung und Stichlängen stimmen |
-| 3 Bilder | Grafiken und Strichzeichnungen | Testbilder ergeben stickbare Motive ohne Nacharbeit |
+| 3 Bilder | Grafiken, Strichzeichnungen und Applikationen | Testbilder ergeben stickbare Motive ohne Nacharbeit |
 | 4 Monogramme | Schriften, Layouts, Rahmenformen | Alle Schriften und Buchstaben bestehen die Messung |
-| 5 Oberfläche | Anzeige, Simulation, Bearbeitung, Dialoge, Export | Alle Anforderungen A1 bis A5 sind bedienbar |
+| 5 Oberfläche | Anzeige, Simulation, Bearbeitung, Dialoge, Export | Alle Anforderungen A1 bis A6 sind bedienbar |
 | 6 Auslieferung | Kommandozeile, Pakete, .deb, CI, Handbuch | Pakete starten auf frischen Systemen |
 
 ---
@@ -274,6 +303,7 @@ Oberfläche liegen in einer getrennten Übersetzungsdatei.
 | Kein Test an der echten Maschine möglich | Dichte oder Zugausgleich passen nicht | Dokumentierte Standardwerte, Stoffvorgaben, Probestick nötig |
 | Automatik erkennt Formen falsch | Unschöne Stichrichtung | Jede Fläche bleibt nachträglich änderbar |
 | Feine Schriften | Haarlinien reißen oder verschwinden | Mindeststrichbreite, Warnung bei zu kleiner Schrift |
+| Einfarbmodus an der Maschine aktiv | Applikation läuft ohne Halt durch | Hinweis im Ablaufplan und beim Export |
 | Sehr viele Stiche | Träge Anzeige | Zwischengespeicherte Darstellung, vereinfachte Ansicht beim Herauszoomen |
 
 ---
@@ -286,8 +316,7 @@ Oberfläche liegen in einer getrennten Übersetzungsdatei.
 
 ## 10. Ideen für später
 
-Weitere Formate (PES, VP3, EXP), Applikationen, Fotostickerei, Farbverläufe, eigene Garntabellen,
-Druckvorlage im Maßstab 1:1.
+Weitere Formate (PES, VP3, EXP), Fotostickerei, Farbverläufe, eigene Garntabellen.
 
 ---
 
@@ -324,6 +353,14 @@ Netzwerkfreigaben der Arbeitsumgebung nicht möglich. Quelltexte von Paketen aus
 - [P5] Zweitquelle zu den Ink/Stitch-Vorgaben: <https://github.com/bobbymarko/cli-anything-inkstitch/blob/main/skills/embroidery-digitization/SKILL.md>
 - [P6] Wilcom, Unterlage für Schrift: <https://docs.wilcom.com/embroiderystudio/26/en/OnlineHelp/Lettering/lettering_advanced/Setting_lettering_underlay.htm>
 - [P7] Wilcom, Laufstich-Unterlage: <https://docs.wilcom.com/embroiderystudio/26/en/OnlineHelp/Quality/underlays/Run_stitch_underlay_settings.htm>
+
+**Applikationen**
+
+- [A1] Ink/Stitch, Applikationen: <https://inkstitch.org/tutorials/applique/>
+- [A2] Bedienungsanleitung MC550E, Farbwechsel und "Single color sewing": wie [J3], [J6]
+- [A3] Hatch, Partial Appliqué: <https://hatchembroidery.com/resources/blog/introducing-the-applique-tool-in-hatch-embroidery-digitizer>
+- [A4] Bernina, Einstellungen für Applikationen: <https://softwarehelp.bernina.com/en/MainHelp/PART_Special/applique/applique-8.htm>
+- [A5] Hatch, Überlappungen bei Applikationen: <https://embroideryhoopstore.com/blogs/articles/hatch-applique-tool-workflow-digitize-de-bulk-overlaps-and-sequence-for-faster-stitching>
 
 **Paketbau**
 
