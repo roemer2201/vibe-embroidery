@@ -15,6 +15,7 @@ from shapely.geometry import MultiLineString
 from shapely.geometry.base import BaseGeometry
 
 from vibe_embroidery.core.elements import ShapeElement, StitchSettings, StitchType
+from vibe_embroidery.core.errors import AppError
 from vibe_embroidery.core.threads import Thread, janome_chart
 from vibe_embroidery.lettering.envelope import Cell, diamond_cells, round_cells
 from vibe_embroidery.lettering.fonts import Font, FontError, bundled_fonts, find_font, load_font
@@ -57,7 +58,7 @@ class FrameStyle(enum.Enum):
     RUN = "run"
 
 
-class MonogramError(Exception):
+class MonogramError(AppError):
     """The text cannot be set with these options."""
 
 
@@ -132,7 +133,7 @@ def build_monogram(spec: MonogramSpec) -> list[ShapeElement]:
         raise MonogramError("the text is empty")
     missing = font.missing(text)
     if missing:
-        raise MonogramError(f"the font has no characters for: {missing}")
+        raise MonogramError("the font has no characters for: {letters}", letters=missing)
     if spec.size <= 0:
         raise MonogramError("the size must be positive")
 
@@ -162,11 +163,12 @@ def build_monogram(spec: MonogramSpec) -> list[ShapeElement]:
 def _load(spec: MonogramSpec) -> Font:
     info = find_font(spec.font) if spec.font else bundled_fonts()[0]
     if info is None:
-        raise MonogramError(f"the font is not installed: {spec.font.replace('|', ' ')}")
+        name = spec.font.replace("|", " ")
+        raise MonogramError("the font is not installed: {name}", name=name)
     try:
         return load_font(info.path, info.index)
     except FontError as error:
-        raise MonogramError(str(error)) from error
+        raise MonogramError(error.template, **error.values) from error
 
 
 def _letters(spec: MonogramSpec) -> str:

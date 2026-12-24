@@ -82,7 +82,7 @@ def decode(data: bytes, name: str = "") -> DesignFile:
     try:
         read_jef_stitches(stream, pattern, {})
     except Exception as error:  # the library raises whatever the damaged data triggers
-        raise FormatError(f"damaged JEF file: {error}") from error
+        raise FormatError("damaged JEF file: {error}", error=error) from error
 
     extents = struct.unpack_from("<4i", data, _EXTENTS_OFFSET)
     fields = {

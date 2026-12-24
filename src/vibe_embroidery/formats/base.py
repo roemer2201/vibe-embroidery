@@ -22,6 +22,7 @@ from pystitch.EmbConstant import (
 )
 from pystitch.EmbThread import EmbThread
 
+from vibe_embroidery.core.errors import AppError
 from vibe_embroidery.core.hoops import Hoop, HoopCodeChoice
 from vibe_embroidery.core.stitchplan import Lead, PlanStep, StitchPlan, StitchRun
 from vibe_embroidery.core.threads import Thread
@@ -30,7 +31,7 @@ from vibe_embroidery.core.threads import Thread
 UNITS_PER_MM = 10.0
 
 
-class FormatError(Exception):
+class FormatError(AppError):
     """The file is damaged, not supported or could not be verified after writing."""
 
 
@@ -170,7 +171,9 @@ def verify_written(plan: StitchPlan, reread: StitchPlan, options: WriteOptions) 
     expected, actual = plan.flat, reread.flat
     if len(expected) != len(actual):
         raise FormatError(
-            f"verification failed: {len(expected)} stitches written, {len(actual)} read back"
+            "verification failed: {written} stitches written, {found} read back",
+            written=len(expected),
+            found=len(actual),
         )
     if len(expected) == 0:
         return

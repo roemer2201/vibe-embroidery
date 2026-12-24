@@ -29,6 +29,7 @@ from vibe_embroidery.core.elements import (
     StitchType,
     new_id,
 )
+from vibe_embroidery.core.errors import AppError
 from vibe_embroidery.core.fabrics import DEFAULT_FABRIC_ID
 from vibe_embroidery.core.hoops import DEFAULT_HOOP_ID
 from vibe_embroidery.core.stitchplan import Lead, StitchRun
@@ -39,7 +40,7 @@ _FORMAT = "vibe-embroidery"
 _VERSION = 1
 
 
-class ProjectError(Exception):
+class ProjectError(AppError):
     """The project file cannot be read."""
 
 
@@ -83,7 +84,7 @@ def document_from_dict(data: Mapping[str, Any]) -> Document:
             background=str(data.get("background", DEFAULT_BACKGROUND)),
         )
     except (KeyError, TypeError, ValueError, AttributeError) as error:
-        raise ProjectError(f"damaged project file: {error}") from error
+        raise ProjectError("damaged project file: {error}", error=error) from error
 
 
 def save_project(document: Document, path: str | os.PathLike[str]) -> None:
@@ -111,7 +112,7 @@ def load_project(path: str | os.PathLike[str]) -> Document:
             raw = gzip.decompress(raw)
         data = json.loads(raw.decode("utf-8"))
     except (OSError, EOFError, UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ProjectError(f"damaged project file: {error}") from error
+        raise ProjectError("damaged project file: {error}", error=error) from error
     if not isinstance(data, dict):
         raise ProjectError("not a Vibe Embroidery project")
     return document_from_dict(data)
@@ -171,7 +172,7 @@ def _element_from_dict(data: Mapping[str, Any]) -> Element:
             for r in data["runs"]
         )
         return StitchElement(runs=runs, **common)
-    raise ProjectError(f"unknown element kind {data['kind']!r}")
+    raise ProjectError("unknown kind of element: {kind}", kind=data["kind"])
 
 
 def _geometry_to_dict(geometry: BaseGeometry) -> dict[str, Any]:

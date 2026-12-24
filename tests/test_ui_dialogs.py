@@ -1,0 +1,425 @@
+"""Dialogs: pictures, monograms, export, worksheet, settings, overview."""
+
+import re
+
+import pytest
+from PIL import Image, ImageDraw
+from PySide6.QtCore import QRect, QSize
+from PySide6.QtWidgets import QMessageBox
+
+from ui_helpers import BLACK, BLUE, RED, settle, square
+from vibe_embroidery.core.config import Config
+from vibe_embroidery.core.document import Document
+from vibe_embroidery.core.drives import Drive, _linux_drives, machine_folder
+from vibe_embroidery.core.elements import CoverStitch, StitchType, translation
+from vibe_embroidery.core.hoops import get_hoop
+from vibe_embroidery.digitize.planner import Planner
+from vibe_embroidery.formats import WriteOptions, read_design, write_design
+from vibe_embroidery.imaging.graphics import Use
+from vibe_embroidery.imaging.lineart import LineStyle
+from vibe_embroidery.lettering.frames import FrameShape
+from vibe_embroidery.lettering.monogram import Layout, LetterStyle, MonogramSpec, spec_from_recipe
+from vibe_embroidery.ui import browser, export_dialog, main_window
+from vibe_embroidery.ui.browser import BrowserDialog, embroidery_files
+from vibe_embroidery.ui.export_dialog import ExportDialog
+from vibe_embroidery.ui.image_dialog import ImageDialog
+from vibe_embroidery.ui.monogram_dialog import MonogramDialog, current_spec, default_spec
+from vibe_embroidery.ui.settings_dialog import SettingsDialog
+from vibe_embroidery.ui.worksheet import WorksheetDialog, save_pdf, worksheet_html
+
+Button = QMessageBox.StandardButton
+
+
+def ready(qtbot, dialog):
+    qtbot.waitUntil(lambda: not dialog.busy, timeout=30000)
+
+
+@pytest.fixture
+def logo(tmp_path):
+    """A red disc with a small blue square on white, with wide margins."""
+    image = Image.new("RGB", (600, 500), "white")
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((150, 100, 450, 400), fill=(214, 30, 40))
+    draw.rectangle((270, 220, 330, 280), fill=(20, 50, 160))
+    image.save(tmp_path / "logo.png")
+    return tmp_path / "logo.png"
+
+
+@pytest.fixture
+def drawing(tmp_path):
+    image = Image.new("L", (600, 600), 255)
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((100, 100, 500, 500), outline=0, width=5)
+    draw.line((100, 300, 500, 300), fill=0, width=5)
+    image.save(tmp_path / "drawing.png")
+    return tmp_path / "drawing.png"
+
+
+# Pictures ----------------------------------------------------------------------
+
+
+def test_picture_becomes_embroidery(qtbot, dialogs, logo):
+    dialog = ImageDialog(logo, Document())
+    qtbot.addWidget(dialog)
+    assert dialog.mode_areas.isChecked()
+    ready(qtbot, dialog)
+    assert dialog.width_field.value() == pytest.approx(120, abs=1.0)
+    uses = [row.use.value for row in dialog._rows]
+    assert uses.count(Use.SKIP) == 1
+    assert uses.count(Use.EMBROIDER) == 2
+    dialog.accept()
+    assert dialog.result()
+    assert {e.settings.stitch_type for e in dialog.elements} <= {StitchType.FILL, StitchType.SATIN}
+    bounds = Document().add(dialog.elements).bounds_of()
+    assert bounds.width == pytest.approx(120, abs=1.5)
+
+
+def test_picture_becomes_applique(qtbot, dialogs, logo):
+    dialog = ImageDialog(logo, Document())
+    qtbot.addWidget(dialog)
+    ready(qtbot, dialog)
+    dialog.kind_applique.setChecked(True)
+    dialog.cover.set_value(CoverStitch.ZIGZAG)
+    dialog._soon()
+    assert dialog.applique_box.isVisibleTo(dialog)
+    ready(qtbot, dialog)
+    dialog.accept()
+    pieces = [e for e in dialog.elements if e.is_applique]
+    assert len(pieces) == 2  # disc and square are both large enough
+    assert pieces[0].patch.startswith("#d6")
+    assert all(p.settings.cover is CoverStitch.ZIGZAG for p in pieces)
+
+
+def test_decisions_survive_a_new_size(qtbot, dialogs, logo):
+    dialog = ImageDialog(logo, Document())
+    qtbot.addWidget(dialog)
+    ready(qtbot, dialog)
+    row = next(r for r in dialog._rows if r.use.value is Use.EMBROIDER)
+    row.thread_button.set_thread(BLACK)
+    dialog._decide()
+    dialog.width_field.setValue(60)
+    ready(qtbot, dialog)
+    assert dialog.height_field.value() == pytest.approx(60, abs=1)
+    assert any(r.thread_button.thread_colour == BLACK for r in dialog._rows)
+    dialog.crop.setChecked(False)
+    ready(qtbot, dialog)
+    assert dialog.height_field.value() == pytest.approx(50, abs=0.1)
+
+
+def test_line_drawing_is_recognised(qtbot, dialogs, drawing):
+    dialog = ImageDialog(drawing, Document())
+    qtbot.addWidget(dialog)
+    assert dialog.mode_lines.isChecked()
+    ready(qtbot, dialog)
+    assert {e.settings.stitch_type for e in dialog.preview.result.elements} == {StitchType.RUN}
+    dialog.line_style.set_value(LineStyle.SATIN)
+    dialog._line_style_changed()
+    assert dialog._line_form.isRowVisible(dialog.line_width)
+    ready(qtbot, dialog)
+    assert {e.settings.stitch_type for e in dialog.preview.result.elements} == {StitchType.SATIN}
+    dialog.reject()
+
+
+def test_leaving_out_everything_cannot_be_accepted(qtbot, dialogs, logo):
+    dialog = ImageDialog(logo, Document())
+    qtbot.addWidget(dialog)
+    ready(qtbot, dialog)
+    for row in dialog._rows:
+        row.use.set_value(Use.SKIP)
+    dialog._decide()
+    ready(qtbot, dialog)
+    assert not dialog.ok_button.isEnabled()
+    dialog.reject()
+
+
+def test_unreadable_picture(window, dialogs, tmp_path):
+    (tmp_path / "bad.png").write_bytes(b"no picture")
+    assert not window.open_file(tmp_path / "bad.png")
+    assert "bad.png" in dialogs.messages[0]
+
+
+def test_window_inserts_the_converted_picture(window, qtbot, logo, monkeypatch):
+    def accept(dialog):
+        ready(qtbot, dialog)
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(main_window.ImageDialog, "exec", accept)
+    assert window.open_file(logo)
+    settle(qtbot, window)
+    assert window.session.document.name == "logo"
+    assert len(window.session.selection) == len(window.session.document.elements)
+
+
+# Monograms ---------------------------------------------------------------------
+
+
+def test_monogram_dialog(qtbot, dialogs):
+    dialog = MonogramDialog(default_spec(Document()), Document(), True)
+    qtbot.addWidget(dialog)
+    ready(qtbot, dialog)
+    assert dialog.ok_button.isEnabled()
+    dialog.layout_choice.set_value(Layout.ROUND)
+    dialog.text.setText("AB")
+    ready(qtbot, dialog)
+    assert not dialog.ok_button.isEnabled()
+    assert "three letters" in dialog.preview.error
+    dialog.text.setText("ABD")
+    dialog.style_choice.set_value(LetterStyle.APPLIQUE)
+    dialog._changed()
+    assert dialog._look_form.isRowVisible(dialog.patch)
+    ready(qtbot, dialog)
+    dialog.accept()
+    assert dialog.spec.layout is Layout.ROUND
+    assert sum(e.is_applique for e in dialog.elements) == 3
+
+
+def test_unchanged_letters_keep_their_stitches(qtbot, dialogs):
+    dialog = MonogramDialog(MonogramSpec("AB", Layout.LINE), Document(), True)
+    qtbot.addWidget(dialog)
+    ready(qtbot, dialog)
+    before = dialog.preview.result.elements[0].id
+    dialog.frame.set_value(FrameShape.HEART)
+    dialog._changed()
+    ready(qtbot, dialog)
+    after = dialog.preview.result.elements
+    assert after[0].id == before
+    assert len(after) == 2
+    dialog.reject()
+
+
+def test_monogram_can_be_edited_later(window, qtbot, monkeypatch):
+    texts = iter(["ABC", "XYZ"])
+
+    def accept(dialog):
+        dialog.text.setText(next(texts))
+        ready(qtbot, dialog)
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(main_window.MonogramDialog, "exec", accept)
+    window.create_monogram()
+    session = window.session
+    (group,) = session.document.groups.values()
+    assert group.name == "ABC"
+    # Move it, change a colour and add something behind it.
+    session.edit("move", lambda d: d.transform(session.selection, translation(20, -10)))
+    letters = [e.id for e in session.document.elements if e.name != "Frame"]
+    session.edit("colour", lambda d: d.recolour(letters, RED))
+    window.add_elements([square()], "other", "add")
+    window.edit_monogram(group.id)
+    document = session.document
+    changed = document.groups[group.id]
+    assert changed.name == "XYZ"
+    assert spec_from_recipe(changed.recipe).text == "XYZ"
+    members = document.group_members(group.id)
+    assert members[0].name == "X"
+    assert members[0].thread == RED
+    assert document.elements[-1].name == "square"  # the order is kept
+    centre = document.bounds_of([e.id for e in members]).centre
+    assert centre == pytest.approx((20, -10), abs=0.5)
+
+
+def test_current_threads_win_over_the_recipe():
+    spec = MonogramSpec("AB", Layout.LINE, threads=(BLUE,), frame_thread=BLUE)
+    parts = [square(name="A", thread=RED), square(name="B", thread=BLACK), square(name="Frame")]
+    spec = current_spec(spec, parts)
+    assert spec.threads == (RED, BLACK)
+    assert spec.frame_thread == RED
+
+
+# Export ------------------------------------------------------------------------
+
+
+def make_export(qtbot, elements, config, hoop="SQ20b"):
+    document = Document(name="Gr\u00fc\u00dfe", hoop_id=hoop).add(elements)
+    dialog = ExportDialog(document, Planner().plan(document), [], config)
+    qtbot.addWidget(dialog)
+    return dialog
+
+
+@pytest.mark.parametrize("extension", ["jef", "dst"])
+def test_export_writes_a_readable_file(qtbot, dialogs, tmp_path, extension):
+    config = Config(last_directory=str(tmp_path))
+    dialog = make_export(qtbot, [square(30, 20)], config)
+    (dialog.dst if extension == "dst" else dialog.jef).setChecked(True)
+    assert dialog.path == tmp_path / f"Gruesse.{extension}"
+    dialog.accept()
+    design = read_design(dialog.written)
+    assert design.plan.bounds.centre == pytest.approx((0, 0), abs=0.1)
+    assert config.last_export_format == extension
+
+
+def test_export_asks_before_replacing(qtbot, dialogs, tmp_path):
+    dialog = make_export(qtbot, [square()], Config(last_directory=str(tmp_path)))
+    dialog.path.write_bytes(b"precious")
+    dialogs.question = Button.No
+    dialog.accept()
+    assert dialog.path.read_bytes() == b"precious"
+    dialogs.question = Button.Yes
+    dialog.accept()
+    assert dialog.path.stat().st_size > 1000
+
+
+def test_export_to_a_usb_stick(qtbot, dialogs, tmp_path, monkeypatch):
+    (tmp_path / "emb").mkdir()
+    monkeypatch.setattr(export_dialog, "removable_drives", lambda: [Drive(tmp_path, "STICK")])
+    dialog = make_export(qtbot, [square()], Config(last_directory="/elsewhere"))
+    assert "STICK" in dialog.place.currentText()
+    dialog.accept()
+    assert dialog.written == tmp_path / "emb" / "Embf" / "Gruesse.jef"
+    assert dialog.written.exists()
+
+
+def test_hoop_code_is_explained_and_learned(qtbot, dialogs, tmp_path):
+    tall = [square(0, -110), square(0, 110)]
+    config = Config(last_directory=str(tmp_path))
+    dialog = make_export(qtbot, tall, config, "RE28b")
+    assert "not publicly documented" in dialog.hoop_note.text()
+    assert dialog.learn.isVisibleTo(dialog)
+    # A file from another program that names the hoop with code 29.
+    sample = tmp_path / "from_shop.jef"
+    write_design(dialog._plan, sample, WriteOptions(hoop_code=29))
+    dialogs.open, dialogs.question = sample, Button.Yes
+    dialog.learn.click()
+    assert config.hoop_codes == {"RE28b": 29}
+    assert "29" in dialog.hoop_note.text()
+    dialog.accept()
+    assert read_design(dialog.written).info.hoop_code == 29
+
+
+def test_small_design_in_a_large_hoop(qtbot, dialogs):
+    dialog = make_export(qtbot, [square()], Config(), "RE36b")
+    assert "large enough" in dialog.hoop_note.text()
+
+
+def test_window_exports(window, qtbot, dialogs, monkeypatch, tmp_path):
+    window.add_elements([square()], "thing", "add")
+    settle(qtbot, window)
+
+    def accept(dialog):
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(main_window.ExportDialog, "exec", accept)
+    window.export()
+    assert (tmp_path / "thing.jef").exists()
+    assert "Saved and checked" in window.statusBar().currentMessage()
+
+
+def test_drives_from_the_mount_table(tmp_path):
+    table = tmp_path / "mounts"
+    table.write_text(
+        "/dev/sda1 / ext4 rw 0 0\n"
+        "/dev/sdb1 /media/me/MY\\040STICK vfat rw 0 0\n"
+        "/dev/sdc1 /run/media/me/CARD vfat rw 0 0\n"
+        "broken\n"
+    )
+    assert [d.label for d in _linux_drives(table)] == ["CARD", "MY STICK"]
+    assert _linux_drives(tmp_path / "missing") == []
+
+
+def test_machine_folder_reuses_other_spellings(tmp_path):
+    assert machine_folder(tmp_path) == tmp_path / "EMB" / "Embf"
+    (tmp_path / "Emb" / "EMBF").mkdir(parents=True)
+    assert machine_folder(tmp_path, create=True) == tmp_path / "Emb" / "EMBF"
+
+
+# Worksheet ---------------------------------------------------------------------
+
+
+def test_worksheet_lists_the_steps(qtbot, dialogs, tmp_path):
+    document = Document(name="A & B").add([square(size=60, kind=StitchType.APPLIQUE, name="Red")])
+    plan = Planner().plan(document)
+    html = worksheet_html(document, plan)
+    assert "A &amp; B" in html
+    actions = re.findall(r"Stop\. (\w+)", html)
+    assert actions == ["Lay", "Cut"]
+    assert "single colour sewing" in html
+    dialog = WorksheetDialog(document, plan, str(tmp_path))
+    qtbot.addWidget(dialog)
+    save_pdf(dialog.sheet, str(tmp_path / "sheet.pdf"))
+    content = (tmp_path / "sheet.pdf").read_bytes()
+    assert content.startswith(b"%PDF")
+    assert len(content) > 5000
+    dialogs.question, dialogs.save = Button.Yes, tmp_path / "template"
+    dialog._save_template()
+    assert "<svg" in (tmp_path / "template.svg").read_text(encoding="utf-8")
+
+
+def test_worksheet_without_appliques(dialogs):
+    document = Document(name="plain").add([square()])
+    html = worksheet_html(document, Planner().plan(document))
+    assert "Stop." not in html
+    assert "single colour" not in html
+
+
+# Settings and overview ---------------------------------------------------------
+
+
+def test_settings(qtbot, dialogs):
+    config = Config(hoop_codes={"RE28b": 29})
+    dialog = SettingsDialog(config)
+    qtbot.addWidget(dialog)
+    rows = [dialog.codes.topLevelItem(i) for i in range(dialog.codes.topLevelItemCount())]
+    row = next(r for r in rows if r.data(0, 256) == "RE28b")
+    assert (row.text(1), row.text(2)) == ("29", "read from a file")
+    dialog.codes.setCurrentItem(row)
+    dialog.forget.click()
+    assert config.hoop_codes == {}
+    dialog.theme.set_value("dark")
+    dialog.hoop.set_value("RE36b")
+    dialog.accept()
+    assert (config.theme, config.hoop_id) == ("dark", "RE36b")
+    assert get_hoop(config.hoop_id).height == 360
+
+
+def test_overview_of_a_folder(qtbot, dialogs, sample_plan, tmp_path):
+    write_design(sample_plan, tmp_path / "b.jef")
+    write_design(sample_plan, tmp_path / "A.dst")
+    (tmp_path / "broken.jef").write_bytes(b"x")
+    (tmp_path / "text.txt").write_text("no design")
+    (tmp_path / "sub").mkdir()
+    write_design(sample_plan, tmp_path / "sub" / "c.jef")
+    names = [p.name for p in embroidery_files(tmp_path, False)]
+    assert names == ["A.dst", "b.jef", "broken.jef"]
+    assert len(embroidery_files(tmp_path, True)) == 4
+    dialog = BrowserDialog(tmp_path)
+    qtbot.addWidget(dialog)
+    qtbot.waitUntil(lambda: "stitches" in dialog.list.item(1).toolTip(), timeout=10000)
+    qtbot.waitUntil(lambda: "JEF file" in dialog.list.item(2).toolTip(), timeout=10000)
+    picture = dialog.list.item(0).icon().pixmap(QSize(150, 150)).toImage()
+    colours = {
+        picture.pixelColor(x, y).name()
+        for x in range(0, picture.width(), 5)
+        for y in range(0, picture.height(), 5)
+    }
+    assert len(colours) > 5
+    dialog.list.setCurrentRow(1)
+    assert "stitches" in dialog.details.text()
+    dialog.accept()
+    assert dialog.chosen == tmp_path / "b.jef"
+
+
+def test_overview_is_limited(monkeypatch, tmp_path):
+    monkeypatch.setattr(browser, "_MOST", 3)
+    for number in range(6):
+        (tmp_path / f"{number}.jef").write_bytes(b"")
+    assert len(embroidery_files(tmp_path, False)) == 3
+
+
+def test_all_dialogs_fit_on_a_small_screen(qtbot, dialogs, logo):
+    screen = QRect(0, 0, 1280, 768)
+    document = Document(name="x").add([square()])
+    plan = Planner().plan(document)
+    for dialog in (
+        SettingsDialog(Config()),
+        ExportDialog(document, plan, [], Config()),
+        MonogramDialog(default_spec(document), document, True),
+        ImageDialog(logo, document),
+    ):
+        qtbot.addWidget(dialog)
+        size = dialog.minimumSizeHint().expandedTo(dialog.minimumSize())
+        assert size.width() <= screen.width()
+        assert size.height() <= screen.height()
+        dialog.done(0)

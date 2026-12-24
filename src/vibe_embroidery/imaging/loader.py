@@ -9,6 +9,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from vibe_embroidery.core.errors import AppError
+
 RASTER_EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tif", ".tiff")
 VECTOR_EXTENSIONS = (".svg", ".svgz")
 EXTENSIONS = RASTER_EXTENSIONS + VECTOR_EXTENSIONS
@@ -18,7 +20,7 @@ _VECTOR_SIDE = 2400
 _MAX_SIDE = 4000
 
 
-class PictureError(Exception):
+class PictureError(AppError):
     """The picture cannot be read."""
 
 
@@ -55,12 +57,33 @@ def load_picture(path: str | os.PathLike[str]) -> Picture:
             opened.draft("RGB", (_MAX_SIDE, _MAX_SIDE))
             image = ImageOps.exif_transpose(opened).convert("RGBA")
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as error:
-        raise PictureError(f"cannot read the picture: {error}") from error
+        raise PictureError("cannot read the picture: {error}", error=error) from error
     except Image.DecompressionBombError as error:
         raise PictureError("the picture is too large") from error
     if max(image.size) > _MAX_SIDE:
         image.thumbnail((_MAX_SIDE, _MAX_SIDE), Image.Resampling.LANCZOS)
     return Picture.from_image(image, source.stem)
+
+
+def crop_margins(picture: Picture) -> Picture:
+    """Remove an empty border, so that the size of the picture is the size of the motif."""
+    pixels = picture.pixels.astype(np.int16)
+    opaque = pixels[..., 3] >= 128
+    corners = pixels[[0, 0, -1, -1], [0, -1, 0, -1]]
+    if (corners[:, 3] >= 128).all():
+        colour = np.median(corners[:, :3], axis=0)
+        if np.abs(corners[:, :3] - colour).max() > 24:
+            return picture  # the corners differ: there is no uniform background
+        filled = opaque & (np.abs(pixels[..., :3] - colour).max(axis=-1) > 40)
+    else:
+        filled = opaque
+    rows, columns = np.flatnonzero(filled.any(axis=1)), np.flatnonzero(filled.any(axis=0))
+    if len(rows) < 2 or len(columns) < 2:
+        return picture
+    # One pixel of background remains, so that it is still recognised as such.
+    top, bottom = max(0, rows[0] - 1), rows[-1] + 2
+    left, right = max(0, columns[0] - 1), columns[-1] + 2
+    return Picture(picture.pixels[top:bottom, left:right], picture.name)
 
 
 def _load_svg(source: Path) -> Picture:

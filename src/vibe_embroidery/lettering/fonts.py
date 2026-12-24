@@ -19,11 +19,13 @@ from shapely.geometry import LinearRing, MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import polygonize, unary_union
 
+from vibe_embroidery.core.errors import AppError
+
 _EXTENSIONS = {".ttf", ".otf", ".ttc", ".otc"}
 _NAME_FAMILY, _NAME_STYLE, _NAME_TYPO_FAMILY, _NAME_TYPO_STYLE = 1, 2, 16, 17
 
 
-class FontError(Exception):
+class FontError(AppError):
     """The font cannot be used."""
 
 
@@ -111,7 +113,7 @@ class Font:
             self._face = hb.Face(hb.Blob(data), index)
             self._font = hb.Font(self._face)
         except (hb.HarfBuzzError, ValueError, MemoryError) as error:
-            raise FontError(str(error)) from error
+            raise FontError("the font cannot be read: {error}", error=error) from error
         if self._face.glyph_count == 0:
             raise FontError("the font contains no glyphs")
         self._outlines: dict[int, BaseGeometry] = {}
@@ -273,4 +275,4 @@ def load_font(path: str, index: int = 0) -> Font:
     try:
         return Font(Path(path).read_bytes(), index)
     except OSError as error:
-        raise FontError(str(error)) from error
+        raise FontError("the font cannot be read: {error}", error=error) from error

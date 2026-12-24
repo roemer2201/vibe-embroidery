@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+import numpy as np
 import shapely
 
 from vibe_embroidery.core.document import Document
@@ -12,7 +13,7 @@ from vibe_embroidery.core.elements import Element, ShapeElement, StitchElement, 
 from vibe_embroidery.core.fabrics import Fabric
 from vibe_embroidery.core.stitchplan import Lead, PlanStep, Role, StitchPlan, StitchRun
 from vibe_embroidery.core.threads import Thread, janome_chart
-from vibe_embroidery.digitize.applique import Above
+from vibe_embroidery.digitize.applique import Above, hidden_by_border
 from vibe_embroidery.digitize.generate import XY, Section, distance, generate, nearest_point
 from vibe_embroidery.digitize.ties import tie_in, tie_off
 
@@ -73,6 +74,10 @@ class Planner:
             del self._cache[element_id]
         return builder.finish()
 
+    def learn(self, other: Planner) -> None:
+        """Take over results, e.g. from a preview whose elements are now used."""
+        self._cache.update(other._cache)
+
     def _sections(self, elements: list[Element], index: int, fabric: Fabric) -> tuple[Section, ...]:
         element = elements[index]
         assert isinstance(element, ShapeElement)
@@ -87,24 +92,68 @@ class Planner:
                 and e.geometry.intersects(element.geometry)
             ]  # fmt: skip
         entry = self._cache.get(element.id)
-        if (
-            entry is None
-            or entry.element is not element
-            or entry.fabric != fabric
-            or (entry.start, entry.end) != (start, end)
-            or len(entry.above) != len(above)
-            or any(old is not new for old, new in zip(entry.above, above, strict=True))
-        ):
+        sections = None
+        if entry is not None and entry.fabric == fabric:
+            sections = _reuse(entry, element, start, end, above)
+        if sections is None:
             covering = None
             if above:
                 covering = Above(
                     shapely.union_all([e.geometry for e in above if e.is_applique]),
                     shapely.union_all([e.geometry for e in above if not e.is_applique]),
+                    shapely.union_all(
+                        [hidden_by_border(e.geometry, e.settings) for e in above if e.is_applique]
+                    ),
                 )
             sections = generate(element, fabric, start, end, covering)
-            entry = _Entry(element, fabric, start, end, tuple(above), sections)
-            self._cache[element.id] = entry
+        self._cache[element.id] = _Entry(element, fabric, start, end, tuple(above), sections)
+        return sections
+
+
+def _reuse(
+    entry: _Entry,
+    element: ShapeElement,
+    start: XY | None,
+    end: XY | None,
+    above: list[ShapeElement],
+) -> tuple[Section, ...] | None:
+    """The known stitches, if everything they depend on is the same or moved together."""
+    shift = _shift(entry.element, element)
+    if shift is None or len(above) != len(entry.above):
+        return None
+    dx, dy = shift
+    for old, new in zip(entry.above, above, strict=True):
+        other = _shift(old, new)
+        if other is None or max(abs(other[0] - dx), abs(other[1] - dy)) > 1e-6:
+            return None
+    for before, after in ((entry.start, start), (entry.end, end)):
+        if before is None or after is None:
+            if before is not after:
+                return None
+        # Hints are rounded to 0.01 mm.
+        elif max(abs(before[0] + dx - after[0]), abs(before[1] + dy - after[1])) > 0.011:
+            return None
+    if dx == dy == 0.0:
         return entry.sections
+    offset = np.array([dx, dy])
+    return tuple(replace(s, runs=tuple(p + offset for p in s.runs)) for s in entry.sections)
+
+
+def _shift(old: ShapeElement, new: ShapeElement) -> tuple[float, float] | None:
+    """How far a shape was moved, or None if anything else has changed."""
+    if old.settings != new.settings:
+        return None
+    if old.geometry is new.geometry:
+        return 0.0, 0.0
+    before, after = shapely.get_coordinates(old.geometry), shapely.get_coordinates(new.geometry)
+    if old.geometry.geom_type != new.geometry.geom_type or before.shape != after.shape:
+        return None
+    if len(before) == 0:
+        return 0.0, 0.0
+    delta = after - before
+    if np.abs(delta - delta[0]).max() > 1e-6:
+        return None
+    return float(delta[0][0]), float(delta[0][1])
 
 
 def _hint(element: ShapeElement, neighbour: Element) -> XY | None:
@@ -133,18 +182,21 @@ class _Builder:
 
     def add_sections(self, element: ShapeElement, sections: tuple[Section, ...]) -> None:
         for section in sections:
-            thread = element.thread
-            if section.role in (Role.PLACEMENT, Role.TACKDOWN):
+            thread, role = element.thread, section.role
+            if role is Role.TACKDOWN and not element.settings.trim_in_place:
+                role = Role.COVER  # the fabric is cut already, so there is no need to stop
+            if role in (Role.PLACEMENT, Role.TACKDOWN):
                 previous = self._steps[-1].thread if self._steps else None
                 thread = _marker(previous, element.thread)
             for number, points in enumerate(section.runs):
                 lead = Lead.TRIM
                 if self._steps:
                     last = self._steps[-1]
-                    joined = last.thread.same_colour(thread) and last.role is section.role
-                    if joined and (number > 0 or last.role is Role.NORMAL):
+                    joined = last.thread.same_colour(thread) and last.role is role
+                    same = number > 0 or last.element_id == element.id
+                    if joined and (same or last.role is Role.NORMAL):
                         lead = _lead(distance(last.run.points[-1], points[0]))
-                step = PlanStep(thread, StitchRun(points, lead), element.id, section.role)
+                step = PlanStep(thread, StitchRun(points, lead), element.id, role)
                 self._steps.append(step)
                 self._own.append(True)
 

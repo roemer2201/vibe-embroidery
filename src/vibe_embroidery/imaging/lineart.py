@@ -85,6 +85,22 @@ def trace_lines(picture: Picture, width_mm: float, options: LineOptions) -> Line
     return LineTracing(mask, ink, thread, width_mm, height)
 
 
+def looks_like_drawing(picture: Picture) -> bool:
+    """Guess whether a picture consists of thin dark lines on a light background."""
+    image = picture.image()
+    image.thumbnail((400, 400), Image.Resampling.BOX)
+    pixels = np.asarray(image, dtype=float)
+    alpha = pixels[..., 3:] / 255.0
+    lab = srgb_to_lab(pixels[..., :3] * alpha + 255.0 * (1.0 - alpha))
+    colourful = np.hypot(lab[..., 1], lab[..., 2]) > 18.0
+    dark = lab[..., 0] < 60.0
+    if colourful.mean() > 0.01 or not 0.002 < dark.mean() < 0.35:
+        return False
+    # Lines disappear when their edges are removed, solid areas do not.
+    core = ndimage.binary_erosion(dark, iterations=max(2, round(0.012 * max(dark.shape))))
+    return bool(core.sum() < 0.12 * dark.sum())
+
+
 def _flatten(lightness: np.ndarray) -> np.ndarray:
     """Remove shadows and uneven lighting, as in photographed drawings."""
     height, width = lightness.shape

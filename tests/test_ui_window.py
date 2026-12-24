@@ -1,0 +1,461 @@
+"""Main window, session, panels and files."""
+
+import itertools
+import threading
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from PIL import Image
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+from PySide6.QtGui import QDropEvent, QImage, QPainter
+from PySide6.QtWidgets import QMessageBox
+from shapely.geometry import MultiPolygon, Point, box
+
+from ui_helpers import BLACK, BLUE, RED, settle, square
+from vibe_embroidery.core.checks import Issue, Severity
+from vibe_embroidery.core.config import Config
+from vibe_embroidery.core.document import Document
+from vibe_embroidery.core.elements import ShapeElement, StitchElement, StitchSettings, StitchType
+from vibe_embroidery.core.errors import AppError
+from vibe_embroidery.core.project_io import load_project
+from vibe_embroidery.digitize.planner import Planner
+from vibe_embroidery.formats import WriteOptions, write_design
+from vibe_embroidery.ui import i18n
+from vibe_embroidery.ui.info import issue_text
+from vibe_embroidery.ui.main_window import MainWindow
+from vibe_embroidery.ui.renderer import RenderOptions, paint, prepare, render_image
+from vibe_embroidery.ui.session import Session
+from vibe_embroidery.ui.worker import Worker
+
+Button = QMessageBox.StandardButton
+
+
+# Background work -----------------------------------------------------------------
+
+
+def test_worker_delivers_only_the_latest_result(qtbot):
+    worker = Worker("test")
+    results, gate = [], threading.Event()
+    worker.finished.connect(results.append)
+
+    def slow(obsolete):
+        gate.wait(5)
+        return "old"
+
+    worker.start(slow)
+    with qtbot.waitSignal(worker.finished):
+        worker.start(lambda obsolete: "new")
+        gate.set()
+    assert results == ["new"]
+    assert not worker.busy
+    worker.stop()
+
+
+def test_worker_reports_errors(qtbot):
+    worker = Worker("test")
+
+    def broken(obsolete):
+        raise AppError("the size of {name} is wrong", name="this")
+
+    with qtbot.waitSignal(worker.failed) as caught:
+        worker.start(broken)
+    assert caught.args == ["The size of this is wrong"]
+    worker.stop()
+    worker.start(broken)  # has no effect any more
+    assert not worker.busy
+
+
+# Session -----------------------------------------------------------------------
+
+
+@pytest.fixture
+def session(qtbot, dialogs):
+    result = Session()
+    yield result
+    result.stop()
+
+
+def test_history(session, qtbot):
+    first, second = square(name="one"), square(30, name="two")
+    session.change("add one", session.document.add([first]), [first.id])
+    session.change("add two", session.document.add([second]))
+    assert (session.undo_label, session.redo_label) == ("add two", None)
+    session.undo()
+    assert len(session.document.elements) == 1
+    assert session.redo_label == "add two"
+    session.redo()
+    assert len(session.document.elements) == 2
+    session.undo()
+    session.undo()
+    session.undo()  # nothing left, no error
+    assert session.document.elements == ()
+    assert not session.modified
+
+
+def test_quick_changes_of_one_kind_become_one_step(session):
+    item = square()
+    session.change("add", session.document.add([item]))
+    for _ in range(5):
+        session.edit("nudge", lambda d: d.recolour([item.id], BLUE), merge="nudge")
+    session.undo()
+    assert session.document.elements[0].thread is RED
+
+
+def test_selection_is_limited_to_existing_elements(session):
+    item = square()
+    session.change("add", session.document.add([item]), [item.id, "unknown"])
+    assert session.selection == {item.id}
+    session.change("remove", session.document.remove([item.id]))
+    assert session.selection == frozenset()
+
+
+def test_plan_follows_the_document(session, qtbot):
+    with qtbot.waitSignal(session.plan_changed, timeout=10000):
+        session.change("add", session.document.add([square()]))
+    assert session.planned is session.document
+    assert len(session.plan.flat) > 100
+    assert session.scene.count == len(session.plan.flat)
+
+
+# Window ------------------------------------------------------------------------
+
+
+def test_welcome_is_shown_until_there_is_content(window, qtbot):
+    assert window.welcome.isVisible()
+    window.add_elements([square()], "thing", "add")
+    settle(qtbot, window)
+    assert not window.welcome.isVisible()
+    assert window.actions_by_name["export"].isEnabled()
+    assert "20." in window.statusBar().findChildren(type(window._summary))[0].text()
+
+
+def test_open_embroidery_files(window, qtbot, sample_plan, tmp_path):
+    for extension in ("jef", "dst"):
+        path = tmp_path / f"sample.{extension}"
+        write_design(sample_plan, path)
+        assert window.open_file(path)
+        settle(qtbot, window)
+        assert len(window.session.plan.flat) == len(sample_plan.flat)
+        assert all(isinstance(e, StitchElement) for e in window.session.document.elements)
+        assert not window.session.modified
+    assert window.config.recent_files[0].endswith("sample.dst")
+
+
+def test_broken_file_shows_a_message(window, dialogs, tmp_path):
+    path = tmp_path / "broken.jef"
+    path.write_bytes(b"nonsense")
+    assert not window.open_file(path)
+    assert "broken.jef" in dialogs.messages[0]
+    assert "Not a JEF file" in dialogs.messages[0]
+
+
+def test_large_designs_get_a_larger_hoop(window, qtbot, tmp_path):
+    plan = Planner().plan(Document().add([square(size=190), square(0, 130, 40)]))
+    write_design(plan, tmp_path / "large.dst")
+    window.open_file(tmp_path / "large.dst")
+    assert window.session.document.hoop_id == "RE28b"
+
+
+def test_save_and_open_project(window, qtbot, dialogs, tmp_path):
+    window.add_elements([square(name="first")], "My design", "add")
+    dialogs.save = tmp_path / "project"
+    assert window.save()
+    assert not window.session.modified
+    target = tmp_path / "project.vemb"
+    assert load_project(target).elements[0].name == "first"
+    window.new()
+    assert window.session.document.elements == ()
+    window.open_file(target)
+    assert window.session.document.name == "My design"
+    assert window.session.path == target
+
+
+def test_unsaved_changes_are_not_lost_silently(window, dialogs):
+    window.add_elements([square()], "thing", "add")
+    dialogs.question = Button.Cancel
+    window.new()
+    assert window.session.document.elements
+    dialogs.question = Button.Discard
+    window.new()
+    assert not window.session.document.elements
+
+
+def test_insert_combines_designs(window, qtbot, sample_plan, tmp_path):
+    window.add_elements([square()], "first", "add")
+    write_design(sample_plan, tmp_path / "more.jef")
+    assert window.insert_file(tmp_path / "more.jef")
+    names = [g.name for g in window.session.document.groups.values()]
+    assert names == ["first", "more"]
+    assert len(window.session.document.elements) == 4
+
+
+def test_dropped_files(window, qtbot, sample_plan, tmp_path):
+    paths = []
+    for name in ("a.jef", "b.dst"):
+        write_design(sample_plan, tmp_path / name)
+        paths.append(str(tmp_path / name))
+    window.open_files(paths)
+    assert [g.name for g in window.session.document.groups.values()] == ["a", "b"]
+
+
+def test_editing_commands(window, qtbot):
+    a, b = square(-30, 0, name="a"), square(30, 0, thread=BLUE, name="b")
+    window.add_elements([a], "a", "add")
+    window.add_elements([b], "b", "add")
+
+    def names():
+        return [e.name for e in window.session.document.elements]
+
+    window.session.select([b.id])
+    window.move_in_order(-1)
+    assert names() == ["b", "a"]
+    window.duplicate()
+    assert names() == ["b", "a", "b"]
+    assert len(window.session.selection) == 1
+    window.delete()
+    assert names() == ["b", "a"]
+    window.select_all()
+    assert len(window.session.selection) == 2
+    window.rotate(90)
+    bounds = window.session.document.bounds_of()
+    assert (bounds.width, bounds.height) == pytest.approx((20.0, 80.0))
+    window.mirror(1, -1)
+    window.session.select([a.id])
+    window.centre()
+    assert window.session.document.element(a.id).bounds.centre == pytest.approx((0, 0), abs=1e-6)
+
+
+def test_split_into_parts(window):
+    both = MultiPolygon([box(0, 0, 10, 10), box(20, 0, 30, 10)])
+    window.add_elements([ShapeElement(both, RED, name="pair")], "pair", "add")
+    assert window.actions_by_name["split"].isEnabled()
+    window.split()
+    assert len(window.session.document.elements) == 2
+    assert len(window.session.selection) == 2
+    assert not window.actions_by_name["split"].isEnabled()
+
+
+def test_window_state_is_saved(window, tmp_path):
+    window.close()
+    config = Config.load()
+    assert config.window["geometry"]
+    assert config.window["state"]
+
+
+def test_context_help_and_about(window, dialogs):
+    window.show_help()
+    window.about()
+    assert "Mouse wheel" in dialogs.messages[0]
+    assert "PySide6" in dialogs.messages[1]
+
+
+def test_menus_have_unique_shortcuts(window):
+    keys = [a.shortcut().toString() for a in window.actions_by_name.values()]
+    keys = [k for k in keys if k]
+    assert len(keys) == len(set(keys))
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_menu_letters_are_unique(qtbot, qapp, dialogs, tmp_path, language):
+    i18n.install(qapp, language)
+    other = MainWindow(Config())
+    try:
+        menus = [a.menu() for a in other.menuBar().actions()]
+        for actions in [other.menuBar().actions(), *(m.actions() for m in menus)]:
+            letters = [
+                a.text().replace("&&", "").split("&")[1][0].lower()
+                for a in actions
+                if "&" in a.text()
+            ]
+            assert len(letters) == len(set(letters)), [a.text() for a in actions]
+    finally:
+        other.stop()
+        i18n.install(qapp, "en")
+
+
+# Panels ------------------------------------------------------------------------
+
+
+def test_object_list_selects_hides_and_renames(window, qtbot):
+    items = [square(-30, name="a"), square(30, thread=BLUE, name="b")]
+    window.add_elements(items, "pair", "add")
+    tree = window.objects.list
+    heading = tree.topLevelItem(0)
+    assert heading.text(0) == "pair"
+    assert [heading.child(i).text(0) for i in range(2)] == ["a", "b"]
+    assert heading.isSelected()
+
+    tree.clearSelection()
+    heading.child(1).setSelected(True)
+    assert window.session.selection == {items[1].id}
+
+    tree.itemClicked.emit(heading.child(0), 2)
+    assert not window.session.document.elements[0].visible
+    settle(qtbot, window)
+    assert len(window.session.plan.colour_blocks) == 1
+
+    tree.topLevelItem(0).setText(0, "new name")
+    assert [g.name for g in window.session.document.groups.values()] == ["new name"]
+    tree.topLevelItem(0).child(1).setText(0, "blue one")
+    assert window.session.document.elements[1].name == "blue one"
+
+
+def test_dragging_changes_the_sewing_order(window, monkeypatch):
+    items = [square(30 * i - 30, name=n) for i, n in enumerate("abc")]
+    for item in items:
+        window.add_elements([item], item.name, "add")
+    tree = window.objects.list
+    window.session.select([items[2].id])
+    target = tree.topLevelItem(0)
+    position = QPointF(tree.visualItemRect(target).center())
+    indicator = tree.DropIndicatorPosition.AboveItem
+    monkeypatch.setattr(tree, "dropIndicatorPosition", lambda: indicator)
+    event = QDropEvent(
+        position,
+        Qt.DropAction.MoveAction,
+        QMimeData(),
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    tree.dropEvent(event)
+    assert [e.name for e in window.session.document.elements] == ["c", "a", "b"]
+
+
+def test_properties_change_the_selection(window, qtbot):
+    window.add_elements([square()], "thing", "add")
+    page = window.properties.selection
+
+    def element():
+        return window.session.document.elements[0]
+
+    page.kind.chosen.emit(StitchType.FILL_SATIN)
+    assert element().settings.stitch_type is StitchType.FILL_SATIN
+    widgets = {name: widget for name, (_, widget) in page._controls.items()}
+    assert widgets["line_width"].isVisibleTo(page)
+    assert not widgets["run_length"].isVisibleTo(page)
+    widgets["row_spacing"].setValue(0.4)
+    assert element().settings.row_spacing == 0.4
+    widgets["row_spacing"].setValue(widgets["row_spacing"].minimum())
+    assert element().settings.row_spacing is None
+    widgets["underlay"].chosen.emit(0)
+    assert element().settings.underlay == 0
+    page.thread_button.changed.emit(BLACK)
+    assert element().thread == BLACK
+    page.width_field.setValue(40)
+    assert element().bounds.height == pytest.approx(40)
+    page.locked.setChecked(False)
+    page.width_field.setValue(20)
+    assert (element().bounds.width, element().bounds.height) == pytest.approx((20, 40))
+    page.x_field.setValue(-15)
+    assert element().bounds.centre == pytest.approx((-15, 0))
+
+
+def test_properties_of_appliques_and_lines(window):
+    piece = square(kind=StitchType.APPLIQUE, size=40)
+    window.add_elements([piece], "piece", "add")
+    page = window.properties.selection
+    assert page.patch.isVisibleTo(page)
+    page.patch.changed.emit("#123456")
+    assert window.session.document.elements[0].patch == "#123456"
+    line = ShapeElement(Point(0, 0).buffer(20).exterior, RED, StitchSettings(StitchType.RUN))
+    window.add_elements([line], "line", "add")
+    assert page.kind.count() == 2
+
+
+def test_design_page(window, dialogs, monkeypatch):
+    page = window.properties.design
+    page.hoop.chosen.emit("RE36b")
+    assert window.session.document.hoop_id == "RE36b"
+    page.fabric.chosen.emit("towel")
+    assert window.session.document.fabric_id == "towel"
+    page.background.changed.emit("#334455")
+    assert window.session.document.background == "#334455"
+    monkeypatch.setattr("vibe_embroidery.ui.properties.ask_size", lambda *a: (120.0, 90.0))
+    page.hoop.chosen.emit("own")
+    assert window.session.document.hoop.width == 120.0
+    assert "120" in page.hoop.currentText()
+
+
+def test_info_panel_lists_problems(window, qtbot):
+    window.add_elements([square(size=300)], "huge", "add")
+    settle(qtbot, window)
+    texts = [window.info.issues.item(i).text() for i in range(window.info.issues.count())]
+    assert any("does not fit" in t for t in texts)
+    assert window.info.colours.topLevelItemCount() == 1
+
+
+def test_issue_texts_are_translated(qapp, dialogs):
+    i18n.install(qapp, "de")
+    try:
+        issue = Issue(Severity.WARNING, "applique_small", {"name": "Red"})
+        assert "Rot" in issue_text(issue)
+        assert i18n.number(1.5) == "1,5"
+        assert i18n.tr("unknown text") == "unknown text"
+    finally:
+        i18n.install(qapp, "en")
+
+
+# Drawing -----------------------------------------------------------------------
+
+
+def _pixels(image):
+    rows = np.frombuffer(image.constBits(), dtype=np.uint8)
+    return rows.reshape(image.height(), image.bytesPerLine() // 4, 4)[:, : image.width()]
+
+
+def test_picture_shows_the_thread_colour(qapp):
+    document = Document().add([square(size=30)])
+    plan = Planner().plan(document)
+    pixels = _pixels(render_image(plan, document, 6.0))
+    middle = pixels[80:120, 80:120].reshape(-1, 4).mean(axis=0)
+    assert middle[2] > 150  # red
+    assert middle[0] < 60
+    assert pixels[2, 2, 3] == 0  # transparent outside
+
+
+def test_simulation_adds_up_to_the_whole_picture(qapp):
+    document = Document().add([square(size=20), square(5, 5, 20, BLUE, StitchType.SATIN)])
+    plan = Planner().plan(document)
+    scene = prepare(plan, document)
+
+    def draw(*borders):
+        image = QImage(240, 240, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(Qt.GlobalColor.white)
+        painter = QPainter(image)
+        painter.translate(100, 100)
+        painter.scale(6, 6)
+        for first, last in itertools.pairwise(borders):
+            paint(painter, scene, 6.0, RenderOptions(), first, last)
+        painter.end()
+        return _pixels(image).astype(int)
+
+    count = scene.count
+    whole, parts = draw(0, count), draw(0, 37, count // 3, count // 2, count)
+    # Batches are cut at other places, so single pixels at crossings may differ.
+    assert (np.abs(whole - parts).max(axis=2) > 40).mean() < 0.02
+
+
+def test_applique_fabric_is_drawn(qapp):
+    piece = replace(square(size=40, kind=StitchType.APPLIQUE), patch="#00ff00")
+    document = Document().add([piece])
+    pixels = _pixels(render_image(Planner().plan(document), document, 4.0))
+    centre = pixels[pixels.shape[0] // 2, pixels.shape[1] // 2]
+    assert centre[1] > 200
+    assert centre[2] < 60
+
+
+def test_save_as_picture(window, qtbot, dialogs, tmp_path):
+    window.add_elements([square()], "thing", "add")
+    settle(qtbot, window)
+    dialogs.save = tmp_path / "picture"
+    window.export_picture()
+    with Image.open(tmp_path / "picture.png") as image:
+        assert min(image.size) > 200
+
+
+def test_command_line_file_argument(window, sample_plan, tmp_path):
+    write_design(sample_plan, tmp_path / "x.jef", WriteOptions())
+    urls = [QUrl.fromLocalFile(str(tmp_path / "x.jef"))]
+    window.canvas.files_dropped.emit([u.toLocalFile() for u in urls])
+    assert window.session.document.name == "x"

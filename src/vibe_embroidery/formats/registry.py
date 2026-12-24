@@ -43,7 +43,7 @@ def format_for_path(path: str | os.PathLike[str]) -> FileFormat:
     for candidate in FORMATS:
         if candidate.extension == extension:
             return candidate
-    raise FormatError(f"unsupported file type: {extension or 'no extension'}")
+    raise FormatError("unsupported file type: {extension}", extension=extension or "-")
 
 
 def read_design(path: str | os.PathLike[str]) -> DesignFile:

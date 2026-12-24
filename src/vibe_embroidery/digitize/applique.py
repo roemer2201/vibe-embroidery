@@ -25,7 +25,7 @@ from shapely.prepared import prep
 
 from vibe_embroidery.core.elements import CoverStitch, StitchSettings
 from vibe_embroidery.digitize.network import sew_network
-from vibe_embroidery.digitize.paths import path_length, points_at, run_stitches, triple
+from vibe_embroidery.digitize.paths import path_length, points_at, run_stitches
 from vibe_embroidery.digitize.satin import SatinParams, satin_polygon
 
 XY = tuple[float, float]
@@ -64,6 +64,15 @@ class Above:
 
     pieces: BaseGeometry  # other pieces of fabric
     stitches: BaseGeometry  # dense embroidery, which covers an edge just as well
+    borders: BaseGeometry  # where the cover stitches of other pieces hide an edge
+
+
+def hidden_by_border(area: BaseGeometry, settings: StitchSettings) -> BaseGeometry:
+    """Where the cover stitch of a piece also hides the edge of the fabric below."""
+    reach = settings.cover_width / 2.0 - _EDGE_UNDER_STITCHES
+    if settings.cover is not CoverStitch.SATIN or reach <= 0.0:
+        return Polygon()
+    return area.buffer(reach)
 
 
 def visible_edges(area: BaseGeometry, above: Above | None, overlap: float) -> list[np.ndarray]:
@@ -74,8 +83,8 @@ def visible_edges(area: BaseGeometry, above: Above | None, overlap: float) -> li
     rings = outlines(area)
     if above is None:
         return rings
-    covered = shapely.union(
-        above.pieces.buffer(-overlap), above.stitches.buffer(-_EDGE_UNDER_STITCHES)
+    covered = shapely.union_all(
+        [above.pieces.buffer(-overlap), above.stitches.buffer(-_EDGE_UNDER_STITCHES), above.borders]
     )
     if covered.is_empty:
         return rings
@@ -153,8 +162,3 @@ def blanket_stitch(line: np.ndarray, area: BaseGeometry, depth: float) -> np.nda
             normal = -normal
         result.append(np.array([feet[i] + depth * normal, feet[i]]))
     return np.concatenate(result)
-
-
-def triple_outline(area: BaseGeometry, length: float) -> list[np.ndarray]:
-    """Triple stitch along all outlines."""
-    return [triple(run_stitches(line, length)) for line in outlines(area)]

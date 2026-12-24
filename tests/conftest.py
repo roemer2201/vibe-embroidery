@@ -7,9 +7,18 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 import pytest
+from PySide6.QtWidgets import QFileDialog, QMessageBox
 
+from vibe_embroidery.core.config import Config
 from vibe_embroidery.core.stitchplan import Lead, PlanStep, StitchPlan, StitchRun
 from vibe_embroidery.core.threads import janome_chart
+from vibe_embroidery.ui import i18n, theme
+from vibe_embroidery.ui.main_window import MainWindow
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _application(qapp):
+    """Reading SVG files creates a smaller application object if there is none yet."""
 
 
 @pytest.fixture(autouse=True)
@@ -41,3 +50,47 @@ def sample_plan(rng):
             PlanStep(chart[3], StitchRun(walk(80, 5, -5), Lead.TRIM)),
         ]
     )
+
+
+# User interface --------------------------------------------------------------
+
+
+@pytest.fixture
+def dialogs(monkeypatch, qapp):
+    """Answers for standard dialogs. An unexpected question fails instead of waiting."""
+    i18n.install(qapp, "en")
+    theme.apply_theme(qapp, "light")
+
+    class Answers:
+        def __init__(self):
+            self.question = None
+            self.open = self.save = self.folder = ""
+            self.messages = []
+
+    answers = Answers()
+
+    def ask(parent, title, text, *args, **kwargs):
+        answers.messages.append(text)
+        assert answers.question is not None, f"unexpected question: {text}"
+        return answers.question
+
+    def tell(parent, title, text, *args, **kwargs):
+        answers.messages.append(text)
+
+    monkeypatch.setattr(QMessageBox, "question", ask)
+    for name in ("warning", "information", "about", "critical"):
+        monkeypatch.setattr(QMessageBox, name, tell)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(answers.open), ""))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(answers.save), ""))
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: str(answers.folder))
+    return answers
+
+
+@pytest.fixture
+def window(qtbot, dialogs, tmp_path):
+    """The main window with an empty design."""
+    result = MainWindow(Config(last_directory=str(tmp_path)))
+    result.resize(1200, 800)
+    qtbot.addWidget(result, before_close_func=lambda w: w.session.mark_saved(tmp_path / "x.vemb"))
+    result.show()
+    return result

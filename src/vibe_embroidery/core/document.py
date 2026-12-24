@@ -160,6 +160,15 @@ class Document:
         document = replace(self, elements=self.elements + tuple(copies), groups=groups)
         return document, [c.id for c in copies]
 
+    def replace_group(self, group: Group, elements: Sequence[Element]) -> Document:
+        """Exchange all members of a group; the new ones take the place of the first."""
+        index = next((i for i, e in enumerate(self.elements) if e.group == group.id), 0)
+        before = [e for e in self.elements[:index] if e.group != group.id]
+        after = [e for e in self.elements[index:] if e.group != group.id]
+        members = [replace(e, group=group.id) for e in elements]
+        groups = {**self.groups, group.id: group}
+        return replace(self, elements=(*before, *members, *after), groups=groups)
+
     def recolour(self, ids: Iterable[str], thread: Thread) -> Document:
         return self.update(ids, lambda e: replace(e, thread=thread))
 

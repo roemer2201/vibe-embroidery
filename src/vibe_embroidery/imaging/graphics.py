@@ -10,7 +10,7 @@ from __future__ import annotations
 import enum
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import shapely
 from shapely.geometry import MultiLineString, Polygon
@@ -34,6 +34,8 @@ _LINE_WIDTH = 0.7
 # Smallest piece of fabric that can reasonably be cut and sewn on, mm and mm2.
 APPLIQUE_WIDTH = 12.0
 APPLIQUE_AREA = 300.0
+# How far embroidery reaches under the border of the piece above, mm.
+_UNDER_BORDER = 0.7
 
 
 class Use(enum.Enum):
@@ -206,8 +208,14 @@ def _applique_elements(
         )
     small = [p for p in polygons(area.geometry) if narrower_than(p, 2.0 * options.cover_width)]
     if small:
+        rest = shapely.union_all(small)
         above = shapely.union_all([fabric, stitches])
-        elements.extend(_sewn_elements(shapely.union_all(small), choice.thread, above, options))
+        if options.cover is CoverStitch.SATIN:
+            # The next piece gets a dense border. Stitches need only just reach under it.
+            above = stitches
+            rest = rest.difference(fabric.buffer(options.cover_width / 2.0 - _UNDER_BORDER))
+        narrow = replace(options, satin_width=max(options.satin_width, 2.0 * options.cover_width))
+        elements.extend(_sewn_elements(rest, choice.thread, above, narrow))
     return elements
 
 

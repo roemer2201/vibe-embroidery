@@ -32,7 +32,7 @@ def decode(data: bytes, name: str = "") -> DesignFile:
     try:
         pystitch.read_dst(io.BytesIO(data), {}, pattern)
     except Exception as error:  # the library raises whatever the damaged data triggers
-        raise FormatError(f"damaged DST file: {error}") from error
+        raise FormatError("damaged DST file: {error}", error=error) from error
     label = str(pattern.get_metadata("name", "") or "").strip()
     blocks = 1 + pattern.count_stitch_commands(COLOR_CHANGE)
     own = [Thread(rgb=(t.get_red(), t.get_green(), t.get_blue()), name=t.description or "",
