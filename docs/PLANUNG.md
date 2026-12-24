@@ -1,0 +1,331 @@
+# Planung: Vibe Embroidery
+
+Anwendung zum Anzeigen, Erstellen und Umwandeln von Stickdateien unter Windows und Linux,
+abgestimmt auf eine Janome Memory Craft 550E.
+
+Stand der Planung: 24.12.2026
+
+---
+
+## 1. Ziele
+
+### Anforderungen aus dem Auftrag
+
+| Nr. | Anforderung | Umsetzung |
+| --- | --- | --- |
+| A1 | Windows und Linux | Eine Codebasis in Python mit Qt-Oberfläche |
+| A2 | Stickdateien anzeigen | Realistische Fadenansicht, Stichansicht, Simulation Stich für Stich |
+| A3 | Bilder in Stickdateien umwandeln | Zwei Verfahren: Grafiken (Flächen) und Strichzeichnungen (Linien) |
+| A4 | Monogramme | Schriften, Layouts mit 1 bis 3 Buchstaben, Rahmenformen, dazu freie Schriftzüge |
+| A5 | Formate DST und JEF | Lesen und Schreiben, mit automatischer Prüfung jeder geschriebenen Datei |
+
+### Festlegungen aus der Rückfrage
+
+- Maschine: **Memory Craft 550E**. Alle gängigen Rahmen werden hinterlegt.
+- Bildarten: **Logos, Cliparts, Grafiken** und **Strichzeichnungen**. Fotos sind vorerst kein Ziel.
+- Technik: **Python + Qt**.
+- Installation: **fertige Pakete** für Windows und Linux, **.deb für Ubuntu** und Start **aus dem Quellcode**.
+
+### Daraus abgeleitete Anforderungen
+
+- **Eigenes Projektformat.** DST und JEF enthalten nur Stiche, keine Formen. Ohne Projektdatei
+  könnte man eine umgewandelte Grafik später nicht mehr sauber skalieren oder in der Dichte ändern.
+- **Nachbearbeitung.** Keine Automatik trifft immer die richtige Stichart. Jede Fläche muss
+  danach einzeln änderbar sein (Stichart, Farbe, Winkel, Dichte, Reihenfolge).
+- **Prüfung vor dem Sticken.** Zu große Motive, zu lange oder zu kurze Stiche und zu hohe Dichte
+  sollen auffallen, bevor Stoff oder Nadel darunter leiden.
+- **Oberfläche auf Deutsch**, umschaltbar auf Englisch.
+
+### Vorerst keine Ziele
+
+Fotostickerei, Applikationen, freies Bearbeiten einzelner Knotenpunkte, weitere Dateiformate
+(PES, VP3 usw.) und das editierbare Janome-Format JEF+. Die Architektur soll sie aber nicht verbauen.
+
+---
+
+## 2. Rahmenbedingungen der Maschine
+
+| Eigenschaft | Wert | Quelle |
+| --- | --- | --- |
+| Größtes Stickfeld | 200 x 360 mm (Rahmen RE36b) | [J1] |
+| Lesbare Formate | JEF, JEF+, JPX, **DST** | [J2], [J3] |
+| Farben bei DST | Maschine vergibt sie selbst, weil DST keine Farben kennt | [J3] |
+| Stiche je Motiv | höchstens 200.000 | [J4] |
+| Geschwindigkeit | 400 bis 860 Stiche pro Minute | [J1] |
+| USB-Stick | FAT16 oder FAT32, Ordner `EMB/Embf` | [J3], [J5] |
+| Fadenschnitt | Sprungfäden ab einstellbarer Länge (Standard 3 mm), zusätzlich über Schnittbefehle in der Datei | [J6] |
+
+Die Produktseiten von Janome nennen DST nicht, Bedienungsanleitung und Datenblatt dagegen schon.
+Für den Alltag ist **JEF die erste Wahl**, weil dort die Farben enthalten sind.
+
+### Rahmen und JEF-Rahmencodes
+
+Eine JEF-Datei enthält einen Code für den vorgesehenen Rahmen. Eine offizielle Beschreibung gibt es
+nicht, nur Ergebnisse aus Reverse Engineering. Diese widersprechen sich teilweise:
+
+| Rahmen | Stickfeld | Code | Bewertung |
+| --- | --- | --- | --- |
+| C | 50 x 50 mm | 1 | beide Quellen gleich [F1], [F2] |
+| A | 126 x 110 mm | 3 | beide Quellen gleich (Code 0 ist strittig) |
+| B, RE20b | 140 x 200 mm | 2 | beide Quellen gleich |
+| SQ20b | 200 x 200 mm | 4 | laut [F2], laut [F1] dagegen 230 x 200 mm; in der Praxis bewährt [F5] |
+| SQ14b | 140 x 140 mm | - | nicht dokumentiert, der nächstgrößere bekannte Code passt |
+| RE10b | 100 x 40 mm | - | nicht dokumentiert, der nächstgrößere bekannte Code passt |
+| RE28b | 200 x 280 mm | **?** | **nicht dokumentiert** |
+| RE36b | 200 x 360 mm | **?** | **nicht dokumentiert** |
+
+**Das ist das größte bekannte Risiko.** Ein Nutzer berichtet, dass eine Elna-Maschine JEF-Dateien für
+200 x 280 mm nicht in der Liste anzeigt, wenn sie mit der verbreiteten freien Bibliothek geschrieben
+wurden. Dieselben Motive in 200 x 200 mm funktionieren [F4], [F5]. In echten Dateien wurde außerdem der Code 29
+beobachtet, ohne dass der zugehörige Rahmen bekannt ist [F6]. Es gibt also Codes jenseits von 4.
+
+Die Anwendung rät deshalb nicht, sondern bietet drei Wege:
+
+1. **Code lernen:** Eine vorhandene JEF-Datei für diesen Rahmen öffnen, die Anwendung liest den Code
+   aus und merkt ihn sich für den Rahmen.
+2. **DST verwenden:** Dieses Format kennt keinen Rahmencode, und die Maschine kann es laut Anleitung lesen.
+3. **Trotzdem als JEF speichern**, mit deutlichem Hinweis.
+
+---
+
+## 3. Technik
+
+| Baustein | Wahl | Begründung |
+| --- | --- | --- |
+| Sprache | Python ab 3.12 | Standard unter Ubuntu 24.04, gute Bibliotheken für Bild und Geometrie |
+| Oberfläche | PySide6 (Qt 6, LGPL) | Läuft nativ auf Windows und Linux |
+| DST/JEF | pystitch (MIT) | Gepflegter Fork von pyembroidery, wird von Ink/Stitch verwendet |
+| Geometrie | shapely (BSD) | Robuste Flächenoperationen |
+| Numerik | numpy, scipy (BSD) | Schnelle Bildverarbeitung, Voronoi-Diagramm für Mittelachsen |
+| Bilder | Pillow (MIT-CMU), QtSvg | PNG, JPG, BMP, GIF, WebP, TIFF und SVG |
+| Schriften | fontTools (MIT), uharfbuzz (Apache 2.0) | Umrisse und korrekte Buchstabenabstände |
+| Pakete | PyInstaller | Bündelt Python und Bibliotheken, kein installiertes Python nötig |
+
+Bewusst nicht dabei ist OpenCV: Alles Nötige deckt scipy ab, das ohnehin gebraucht wird.
+Ink/Stitch steht unter der GPL. Dessen Code wird nicht übernommen, nur die öffentliche Dokumentation
+dient als Orientierung.
+
+### Schichten
+
+```
+ui/          Oberfläche (Qt)           cli.py   Kommandozeile
+   \                                   /
+    core/      Dokument, Elemente, Garne, Rahmen, Prüfungen, Projektdatei
+    digitize/  Stichgeneratoren: Laufstich, Satin, Füllstich, Unterlage, Reihenfolge
+    imaging/   Bild laden, Farben trennen, Umrisse und Mittellinien
+    lettering/ Schriften, Layouts, Rahmenformen, Monogramme
+    formats/   DST und JEF
+```
+
+Alles unterhalb der Oberfläche kommt ohne Qt aus (einzige Ausnahme: das Einlesen von SVG).
+Dadurch ist es ohne Bildschirm testbar und per Kommandozeile nutzbar.
+
+### Datenmodell
+
+- **Dokument:** Name, Rahmen, Stoff, Liste von Elementen in Stickreihenfolge.
+- **Element:** entweder eine **Form** (Fläche oder Linien mit Stichart und Einstellungen) oder
+  **fertige Stiche** aus einer geöffneten Stickdatei.
+- **Gruppe:** fasst Elemente zusammen, zum Beispiel ein Monogramm. Merkt sich das "Rezept",
+  damit Text und Schrift später änderbar bleiben.
+- **Stichplan:** Ergebnis der Berechnung. Folge von Fadenläufen mit Farbe und Übergang
+  (weiternähen, Sprung, Fadenschnitt, Farbwechsel).
+
+Dokumente sind unveränderlich. Jede Änderung erzeugt eine neue Fassung, die unveränderte Teile
+mitbenutzt. Rückgängig und Wiederholen sind damit einfach und zuverlässig. Stiche werden je Element
+zwischengespeichert und nur bei Änderungen neu berechnet.
+
+Koordinaten: Millimeter, Ursprung in der Rahmenmitte, x nach rechts, y nach unten.
+
+---
+
+## 4. Verfahren
+
+### 4.1 Füllstich (Tatami) für Flächen
+
+1. Fläche in parallele Reihen im gewählten Winkel zerlegen.
+2. Zusammenhängende Reihen zu Abschnitten bündeln. An Löchern und Verzweigungen beginnt ein neuer Abschnitt.
+3. Abschnitte so besuchen, dass alle Wege zwischen ihnen **unter noch nicht gestickten Bereichen**
+   verlaufen. Eine zusammenhängende Fläche braucht so keinen Sprung und zeigt keine Querfäden.
+4. Einstiche von Reihe zu Reihe versetzen, damit keine Rillen entstehen.
+5. Darunter eine Unterlage: Randlauf und weite Reihen quer zur Deckschicht.
+
+### 4.2 Satinstich für schmale Formen und Buchstaben
+
+Entscheidend für Monogramme und Logos. Der Umriss wird automatisch in Säulen zerlegt:
+
+1. Mittelachse der Form über ein Voronoi-Diagramm bestimmen, Nebenäste entfernen.
+2. An Verzweigungen die geradeste Fortsetzung als durchgehenden Strich behandeln. Der andere Strich
+   endet mit etwas Überlappung darunter, so wie es auch von Hand digitalisiert wird (T, H, K).
+3. Aus der Mittelachse ergeben sich linke und rechte Kante der Säule samt Stichrichtung.
+4. An Innenkurven werden Stiche abwechselnd gekürzt, damit sich dort nicht zu viele Einstiche häufen.
+5. Zu breite Säulen erhalten Zwischeneinstiche oder werden als Füllstich ausgeführt.
+6. Reihenfolge: auf dem Hinweg mittiger Laufstich als Unterlage, auf dem Rückweg Satin. So entsteht
+   ein Buchstabe ohne Sprung.
+
+### 4.3 Grafiken umwandeln
+
+1. Bild laden, Rauschen und JPG-Artefakte glätten.
+2. Farben zusammenfassen (automatisch oder feste Anzahl). Mischfarben an Kanten werden der richtigen
+   Seite zugeschlagen, sonst entstünden schmale Streifen in Zwischenfarben.
+3. Hintergrund erkennen und zum Weglassen vorschlagen.
+4. Umrisse erzeugen. **Benachbarte Flächen teilen sich dabei dieselbe Kante**, es gibt keine Spalten.
+5. Stichart je Fläche vorschlagen: schmal als Satin, breit als Füllstich, sehr dünn als Laufstich.
+6. Untere Flächen etwas unter die oberen ziehen, weil Garn den Stoff beim Sticken zusammenzieht.
+7. Reihenfolge so wählen, dass jede Farbe nur einmal vorkommt und Wege kurz bleiben.
+
+### 4.4 Strichzeichnungen umwandeln
+
+1. Linien vom Hintergrund trennen (Schwellwert automatisch oder per Regler).
+2. Mittellinien bestimmen, kurze Ausfransungen entfernen, an Kreuzungen glatt durchziehen.
+3. Linien zu möglichst langen Fadenläufen verbinden.
+4. Ausführung wählbar: Laufstich einfach, doppelt oder dreifach, oder Satin in fester oder
+   gemessener Breite. Dicke Bereiche werden als Fläche gestickt.
+
+### 4.5 Monogramme
+
+- Layouts: ein Buchstabe, zwei Buchstaben, drei Buchstaben klassisch (Mitte größer), gleich groß,
+  rund und als Raute, dazu Schriftzug in einer Zeile oder im Bogen.
+- Rahmenformen: Kreis, Doppelkreis, Oval, Quadrat, abgerundet, Raute, Wellenrand, Herz, Lorbeerkranz.
+- Schriften: mitgelieferte freie Schriften (Open Font License) und alle auf dem Rechner installierten.
+- Mindeststrichbreite, damit feine Haarlinien von Schreibschriften stickbar bleiben.
+
+### 4.6 Standardwerte
+
+| Parameter | Standard | Herkunft |
+| --- | --- | --- |
+| Reihenabstand Füllstich | 0,25 mm (benachbarte Reihen) | Vorgabe von Ink/Stitch laut [P5] |
+| Stichlänge Füllstich | 4,0 mm | [P1], [P4] |
+| Versatz | ein Viertel der Stichlänge | [P1] |
+| Satinabstand | 0,40 mm (Spitze zu Spitze) | Vorgabe von Ink/Stitch laut [P5] |
+| Satin teilen ab | 7,0 mm Breite | [P1] |
+| Zugausgleich | Baumwolle 0,20 mm, T-Shirt 0,35 mm, Fleece 0,40 mm | [P2] |
+| Unterlage Füllstich | quer, dreifacher Reihenabstand | [P3] |
+| Unterlage Schrift | unter 5 mm Höhe keine, bis 10 mm Mittellauf, darüber Randlauf | [P6] |
+| Unterlage Säulen | Mittellauf bei 2 bis 3 mm Breite, Zickzack bei breiten Säulen | [P7] |
+
+**Vorsicht bei Dichteangaben:** Manche Programme messen den Abstand jeder Reihe, andere nur jeder
+zweiten. Ein Wert von 0,4 mm kann deshalb zwei verschiedene Dichten bedeuten. In der Anwendung ist
+immer der Abstand **benachbarter** Reihen gemeint, und das steht auch so an der Einstellung.
+
+Alle übrigen Werte (zum Beispiel für Jeans, Filz oder dünne Stoffe) sind eigene Startwerte.
+Sie ersetzen keinen Probestick auf dem echten Stoff.
+
+---
+
+## 5. Oberfläche
+
+```
++--------------------------------------------------------------------------+
+| Menü und Werkzeugleiste: Neu, Öffnen, Speichern, Exportieren,            |
+|                          Bild umwandeln, Monogramm, Rückgängig, Ansicht  |
++----------------+----------------------------------------+----------------+
+| Objekte        |                                        | Eigenschaften  |
+| (Reihenfolge,  |        Stickansicht mit Rahmen,        | (Stichart,     |
+|  Farbe,        |        Raster und Stoffhintergrund     |  Farbe, Dichte)|
+|  sichtbar)     |                                        +----------------+
+|                |                                        | Infos, Prüfung |
++----------------+----------------------------------------+----------------+
+| Simulation: Abspielen, Tempo, Schieberegler, Stich x von y               |
++--------------------------------------------------------------------------+
+```
+
+- **Bild umwandeln:** Dialog mit Vorschau, Farbliste (anhaken, Garnfarbe wählen) und wenigen Reglern.
+- **Monogramm:** Dialog mit Live-Vorschau.
+- **Export:** Format, Fadenschnitt, Rahmencode, optional direkt in den richtigen Ordner auf dem USB-Stick.
+- Aufwendige Berechnungen laufen im Hintergrund, die Oberfläche bleibt bedienbar.
+
+---
+
+## 6. Qualitätssicherung
+
+| Bereich | Prüfung |
+| --- | --- |
+| Formate | Schreiben, Zurücklesen, Vergleich. Zusätzlich Prüfung der Header-Felder Byte für Byte |
+| Export im Betrieb | Jede exportierte Datei wird sofort zurückgelesen und mit dem Stichplan verglichen |
+| Stichgeneratoren | Messung: Deckung der Fläche, Stiche außerhalb der Form, kürzester und längster Stich |
+| Monogramme | Alle mitgelieferten Schriften mit allen Buchstaben, inklusive Umlauten |
+| Bildumwandlung | Synthetische Testbilder mit bekannter Lösung |
+| Oberfläche | Automatisierte Bedienung ohne Bildschirm, dazu Sichtprüfung von Bildschirmfotos |
+| Plattformen | GitHub Actions unter Ubuntu und Windows, Start der fertigen Pakete als Test |
+
+Programmcode und Skripte enthalten nur ASCII-Zeichen, ein Test stellt das sicher. Deutsche Texte der
+Oberfläche liegen in einer getrennten Übersetzungsdatei.
+
+---
+
+## 7. Phasen
+
+| Phase | Inhalt | Fertig, wenn |
+| --- | --- | --- |
+| 1 Grundlage | Projektgerüst, Garne, Rahmen, Datenmodell, DST/JEF | Dateien überstehen Lesen und Schreiben unverändert |
+| 2 Stichgeneratoren | Laufstich, Füllstich, Satin, Unterlage, Reihenfolge | Messwerte für Deckung und Stichlängen stimmen |
+| 3 Bilder | Grafiken und Strichzeichnungen | Testbilder ergeben stickbare Motive ohne Nacharbeit |
+| 4 Monogramme | Schriften, Layouts, Rahmenformen | Alle Schriften und Buchstaben bestehen die Messung |
+| 5 Oberfläche | Anzeige, Simulation, Bearbeitung, Dialoge, Export | Alle Anforderungen A1 bis A5 sind bedienbar |
+| 6 Auslieferung | Kommandozeile, Pakete, .deb, CI, Handbuch | Pakete starten auf frischen Systemen |
+
+---
+
+## 8. Risiken
+
+| Risiko | Auswirkung | Umgang damit |
+| --- | --- | --- |
+| Rahmencode RE28b/RE36b unbekannt | JEF erscheint evtl. nicht auf der Maschine | Code lernen, DST als Ausweg, Warnung (Kapitel 2) |
+| Kein Test an der echten Maschine möglich | Dichte oder Zugausgleich passen nicht | Dokumentierte Standardwerte, Stoffvorgaben, Probestick nötig |
+| Automatik erkennt Formen falsch | Unschöne Stichrichtung | Jede Fläche bleibt nachträglich änderbar |
+| Feine Schriften | Haarlinien reißen oder verschwinden | Mindeststrichbreite, Warnung bei zu kleiner Schrift |
+| Sehr viele Stiche | Träge Anzeige | Zwischengespeicherte Darstellung, vereinfachte Ansicht beim Herauszoomen |
+
+---
+
+## 9. Offene Punkte
+
+1. **JEF-Beispieldateien** für RE28b und RE36b, damit der Rahmencode feststeht.
+2. **Lizenz** des Projekts. Bis zur Entscheidung enthält das Repository keine Lizenzdatei.
+3. **Probestick**, um Dichte und Zugausgleich an Maschine und Garn anzupassen.
+
+## 10. Ideen für später
+
+Weitere Formate (PES, VP3, EXP), Applikationen, Fotostickerei, Farbverläufe, eigene Garntabellen,
+Druckvorlage im Maßstab 1:1.
+
+---
+
+## Quellen
+
+Die Seiten wurden über eine Websuche ausgewertet. Ein direkter Abruf war während der Planung wegen der
+Netzwerkfreigaben der Arbeitsumgebung nicht möglich. Quelltexte von Paketen aus PyPI und crates.io wurden gelesen.
+
+**Maschine**
+
+- [J1] Janome Kanada, Produktseite MC550E: <https://www.janome.ca/product/memory-craft-550e/>
+- [J2] Janome, Embroidery Specs MC550E: <https://www.janome.com/wp-content/uploads/2024/10/mc550e-embroidery-specs.pdf>
+- [J3] Janome, Bedienungsanleitung MC550E Limited Edition: <https://www.janome.com/wp-content/uploads/2019/11/inst-mc550e_le.pdf>
+- [J4] Janome Australien, Produktseite MC550E: <https://janome.com.au/product/mc550e/>
+- [J5] Janome, USB-Stick vorbereiten: <https://www.janome.com/wp-content/uploads/2024/10/formatting-your-usb-stick-for-first-time-use-550e.pdf>
+- [J6] Bedienungsanleitungen MC500E und MC550E: <https://www.manualslib.com/manual/1054581/Janome-Memory-Craft-500e.html?page=55>, <https://www.manualslib.com/manual/2688753/Janome-Memory-Craft-550e.html>
+
+**Dateiformate**
+
+- [F1] KDE Liberty, JEF: <https://community.kde.org/Projects/Liberty/File_Formats/Janome_Embroidery_Format>
+- [F2] EduTech Wiki, JEF: <https://edutechwiki.unige.ch/en/Embroidery_format_JEF>
+- [F3] KDE Liberty, DST: <https://community.kde.org/Projects/Liberty/File_Formats/Tajima_Ternary>
+- [F4] Ink/Stitch, Issue 2702 "Hoop size setting": <https://github.com/inkstitch/inkstitch/issues/2702>
+- [F5] Inkscape-Forum, JEF für Janome/Elna: <https://inkscape.org/forums/embroidery/converting-inkstitch-embroidery-files-for-a-janomeelna-machine/>
+- [F6] oxideav-embroidery, Quelltext `jef.rs`: <https://crates.io/crates/oxideav-embroidery>
+- [F7] pystitch: <https://pypi.org/project/pystitch/>
+
+**Stickparameter**
+
+- [P1] Wilcom, Satin und Tatami: <https://wilcom.com/resources/blog/mastering-basic-stitch-types-satin-stitch-and-tatami-stitch>
+- [P2] Wilcom, Pull Compensation: <https://docs.wilcom.com/embroiderystudio/26/en/OnlineHelp/Quality/underlays/Apply_automatic_pull_compensation.htm>
+- [P3] Ink/Stitch, Einführung Sticharten: <https://inkstitch.org/tutorials/resources/beginner-video-tutorials/04-stitch-types-transcript>
+- [P4] Ink/Stitch 3.3.0: <https://inkstitch.org/en/2026-07-31-v3.3.0>
+- [P5] Zweitquelle zu den Ink/Stitch-Vorgaben: <https://github.com/bobbymarko/cli-anything-inkstitch/blob/main/skills/embroidery-digitization/SKILL.md>
+- [P6] Wilcom, Unterlage für Schrift: <https://docs.wilcom.com/embroiderystudio/26/en/OnlineHelp/Lettering/lettering_advanced/Setting_lettering_underlay.htm>
+- [P7] Wilcom, Laufstich-Unterlage: <https://docs.wilcom.com/embroiderystudio/26/en/OnlineHelp/Quality/underlays/Run_stitch_underlay_settings.htm>
+
+**Paketbau**
+
+- PyInstaller: <https://pyinstaller.org/en/stable/usage.html>
+- Qt, Voraussetzungen unter Linux: <https://doc.qt.io/qt-6/linux-requirements.html>
