@@ -62,13 +62,13 @@ class CommandError(AppError):
 # Reading and writing -----------------------------------------------------------
 
 
-def _load(path: Path) -> tuple[Document, StitchPlan]:
+def _load(path: Path, *, centre: bool = False) -> tuple[Document, StitchPlan]:
     if path.suffix.lower() == EXTENSION:
         document = load_project(path)
         return document, Planner().plan(document)
     plan = read_design(path).plan
     document = document_from_plan(plan, path.stem)
-    hoop = smallest_hoop(plan.bounds.width, plan.bounds.height)
+    hoop = smallest_hoop(*plan.bounds.required_field(centre))
     return replace(document, hoop_id=hoop.id if hoop else DEFAULT_HOOP_ID), plan
 
 
@@ -166,20 +166,18 @@ def _finish(
     plan = Planner().plan(document)
     hoop = get_hoop(options.hoop) if options.hoop else None
     if hoop is None:
-        hoop = smallest_hoop(plan.bounds.width, plan.bounds.height) or get_hoop(DEFAULT_HOOP_ID)
+        hoop = smallest_hoop(*plan.bounds.required_field(not options.no_centre))
+        hoop = hoop or get_hoop(DEFAULT_HOOP_ID)
     document = replace(document, hoop_id=hoop.id)
-    _print_issues(plan, document)
+    _print_issues(plan, document, centre=not options.no_centre)
     for path in options.output:
         _write(document, plan, path, options)
     return 0
 
 
-def _print_issues(plan: StitchPlan, document: Document) -> bool:
-    """Print all issues and tell whether there was an error among them."""
-    issues = check_plan(plan, document)
-    for issue in issues:
+def _print_issues(plan: StitchPlan, document: Document, *, centre: bool) -> None:
+    for issue in check_plan(plan, document, centre=centre):
         print(f"{issue.severity.value}: {issue.message}", file=sys.stderr)
-    return any(i.severity is Severity.ERROR for i in issues)
 
 
 # Commands ----------------------------------------------------------------------
@@ -244,7 +242,8 @@ def _check(options: argparse.Namespace) -> int:
         document, plan = _load(path)
         if options.hoop:
             document = replace(document, hoop_id=options.hoop)
-        issues = check_plan(plan, document)
+        # A machine file already contains the final stitch positions.
+        issues = check_plan(plan, document, centre=path.suffix.lower() == EXTENSION)
         print(f"{path}: {'no problems found' if not issues else f'{len(issues)} remarks'}")
         for issue in issues:
             print(f"  {issue.severity.value}: {issue.message}")
@@ -253,9 +252,11 @@ def _check(options: argparse.Namespace) -> int:
 
 
 def _convert(options: argparse.Namespace) -> int:
-    document, plan = _load(options.input)
+    document, plan = _load(options.input, centre=not options.no_centre)
     if options.hoop:
         document = replace(document, hoop_id=options.hoop)
+    if any(path.suffix.lower() in _MACHINE for path in options.output):
+        _print_issues(plan, document, centre=not options.no_centre)
     for path in options.output:
         _write(document, plan, path, options)
     return 0

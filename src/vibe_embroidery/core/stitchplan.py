@@ -100,7 +100,7 @@ class FlatPlan:
 
 @dataclass(frozen=True)
 class ColourBlock:
-    """Consecutive steps sewn with the same thread."""
+    """Consecutive steps sewn with the same thread without a machine stop."""
 
     thread: Thread
     first_step: int
@@ -127,6 +127,12 @@ class Bounds:
     @property
     def centre(self) -> tuple[float, float]:
         return (self.min_x + self.max_x) / 2.0, (self.min_y + self.max_y) / 2.0
+
+    def required_field(self, centre: bool) -> tuple[float, float]:
+        """Size of a hoop that contains the design at its intended position."""
+        if centre:
+            return self.width, self.height
+        return 2 * max(-self.min_x, self.max_x), 2 * max(-self.min_y, self.max_y)
 
     @staticmethod
     def of(points: np.ndarray) -> Bounds:
@@ -175,7 +181,7 @@ class StitchPlan:
     def colour_blocks(self) -> tuple[ColourBlock, ...]:
         blocks: list[ColourBlock] = []
         for index, step in enumerate(self.steps):
-            if blocks and blocks[-1].thread.same_colour(step.thread):
+            if blocks and not step.run.stop and blocks[-1].thread.same_colour(step.thread):
                 last = blocks[-1]
                 blocks[-1] = replace(last, last_step=index, stitches=last.stitches + len(step.run))
             else:

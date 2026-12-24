@@ -128,7 +128,7 @@ def pattern_to_plan(pattern: EmbPattern, threads: Sequence[Thread]) -> StitchPla
     def finish() -> None:
         nonlocal lead, stop
         if points:
-            thread = threads[min(colour, len(threads) - 1)]
+            thread = threads[colour]
             run = StitchRun(np.array(points) / UNITS_PER_MM, lead, stop)
             steps.append(PlanStep(thread, run))
             points.clear()
@@ -146,7 +146,11 @@ def pattern_to_plan(pattern: EmbPattern, threads: Sequence[Thread]) -> StitchPla
         elif command in (COLOR_CHANGE, NEEDLE_SET):
             finish()
             # A change before the first stitch does not use up a colour.
-            colour += 1 if steps else 0
+            if steps:
+                colour = min(colour + 1, len(threads) - 1)
+                # Some files repeat the current thread to pause the machine.
+                if steps[-1].thread.same_colour(threads[colour]):
+                    stop = True
             lead = Lead.TRIM
         elif command == STOP:
             finish()
@@ -184,5 +188,6 @@ def verify_written(plan: StitchPlan, reread: StitchPlan, options: WriteOptions) 
     found = np.rint(actual.xy * UNITS_PER_MM)
     if not np.array_equal(wanted, found):
         raise FormatError("verification failed: stitch positions differ after reading back")
-    if len(plan.colour_blocks) != len(reread.colour_blocks):
-        raise FormatError("verification failed: number of colours differs after reading back")
+    # DST encodes stops as colour changes. Both must occur at the intended stitch.
+    if not np.array_equal(expected.block, actual.block):
+        raise FormatError("verification failed: colour changes or stops differ after reading back")

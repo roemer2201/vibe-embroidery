@@ -28,6 +28,7 @@ from datetime import datetime
 
 import pystitch
 from pystitch import EmbPattern
+from pystitch.EmbConstant import COLOR_CHANGE, COMMAND_MASK, STOP
 from pystitch.JefReader import read_jef_stitches
 
 from vibe_embroidery.core.hoops import HoopCodeChoice, choose_jef_code
@@ -104,13 +105,24 @@ def encode(plan: StitchPlan, options: WriteOptions) -> tuple[bytes, HoopCodeChoi
     pystitch.write_jef(pattern, stream, {"trims": options.trims, "trim_at": 3})
     data = bytearray(stream.getvalue())
 
-    bounds = plan.bounds
+    # pystitch alternates between index zero and the previous colour for
+    # successive stops. Keep every explicit pause distinct from a new thread.
+    if any(step.run.stop for step in plan):
+        slot = _HEADER_SIZE
+        for _, _, raw in pattern.stitches:
+            command = raw & COMMAND_MASK
+            if command in (COLOR_CHANGE, STOP):
+                slot += 4
+                if command == STOP:
+                    struct.pack_into("<I", data, slot, 0)
+
+    width, height = plan.bounds.required_field(options.centre)
     if options.hoop_code is not None:
         choice = HoopCodeChoice(options.hoop_code, True)
     else:
-        choice = choose_jef_code(
-            bounds.width, bounds.height, options.hoop, options.learned_hoop_codes
-        )
+        choice = choose_jef_code(width, height, options.hoop, options.learned_hoop_codes)
+    if not 0 <= choice.code <= 0xFFFFFFFF:
+        raise FormatError("invalid JEF hoop code: {code}", code=choice.code)
     struct.pack_into("<I", data, _HOOP_CODE_OFFSET, choice.code)
     _write_extents(data, plan, options)
     return bytes(data), choice
@@ -133,10 +145,9 @@ def _write_extents(data: bytearray, plan: StitchPlan, options: WriteOptions) -> 
         )
     other = (140.0, 200.0)
     hoop = options.hoop
-    if hoop is not None and hoop.fits(plan.bounds.width, plan.bounds.height):
-        fits_b = plan.bounds.width <= 140 and plan.bounds.height <= 200
-        if not fits_b:
-            other = (hoop.width, hoop.height)
+    width, height = plan.bounds.required_field(options.centre)
+    if hoop is not None and hoop.fits(width, height) and (width > 140 or height > 200):
+        other = (hoop.width, hoop.height)
     values: list[int] = list(sides)
     for width, height in ((110.0, 110.0), (50.0, 50.0), (140.0, 200.0), other):
         half = (round(width * 5), round(height * 5))

@@ -177,6 +177,8 @@ Rechts unten stehen Hinweise zum Motiv. Ein Klick zeigt die Stelle.
 
 **Format:** JEF ist für die Memory Craft 550E die erste Wahl, weil es die Garnfarben enthält. DST kann sie
 laut Anleitung ebenfalls lesen, zeigt dann aber eigene Farben an.
+Ein Stopp mit demselben Garn erscheint in DST als Farbwechsel. An diesen Stellen kann
+das bisherige Garn eingefädelt bleiben. Der Ablaufplan des ursprünglichen Projekts zeigt die Garnfolge.
 
 **USB-Stick:** Steckt ein Stick, erscheint er in der Liste **Ort**. Die Datei landet dann im Ordner `EMB/Embf`,
 in dem die Maschine sucht. Der Stick muss mit FAT16 oder FAT32 formatiert sein. Janome empfiehlt, ihn einmal in
@@ -190,7 +192,9 @@ Sprungfäden ab einer einstellbaren Länge selbst ab, ab Werk 3 mm.
 
 Eine JEF-Datei nennt den Rahmen als Nummer. Janome hat diese Nummern nicht veröffentlicht, und für die Rahmen
 RE28b (200 x 280 mm) und RE36b (200 x 360 mm) sind sie nicht bekannt. Mit einer falschen Nummer zeigt die
-Maschine die Datei möglicherweise nicht an. Das betrifft nur Motive, die größer als 200 x 200 mm sind.
+Maschine die Datei möglicherweise nicht an. Das betrifft Motive, die ein größeres Stickfeld als
+200 x 200 mm benötigen. Bleibt die Position beim Export erhalten, kann auch ein kleines Motiv am
+Rand des Rahmens ein größeres Stickfeld brauchen.
 
 Die Nummer lässt sich aus einer vorhandenen Datei lesen:
 
@@ -212,6 +216,10 @@ Bis dahin ist DST der sichere Weg, denn dieses Format kennt keine Rahmennummer.
 | `picture` | Bild in Stickerei oder Applikation umwandeln |
 | `monogram` | Monogramm oder Schriftzug erstellen |
 | `list` | Rahmen, Stoffe, Garne oder Schriften auflisten |
+
+Beim Export zentriert die Anwendung das Motiv. Mit `--no-centre` bleibt die Position erhalten.
+`check` prüft die tatsächliche Lage der Stiche in einer JEF- oder DST-Datei. Um etwa eine Datei
+für den RE20b zu prüfen, verwende `vibe-embroidery-cli check motiv.jef --hoop RE20b`.
 
 Die Endung der Ausgabedatei bestimmt, was entsteht. Mehrere Ausgaben auf einmal sind möglich:
 

@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 from vibe_embroidery.cli import main
 from vibe_embroidery.core.config import Config
 from vibe_embroidery.core.project_io import load_project
-from vibe_embroidery.formats import read_design
+from vibe_embroidery.formats import WriteOptions, read_design, write_design
 from vibe_embroidery.lettering.monogram import spec_from_recipe
 
 
@@ -83,6 +83,17 @@ def test_check_reports_errors_by_exit_status(tmp_path, capsys):
     capsys.readouterr()
     assert main(["check", str(path), "--hoop", "RE10b"]) == 1
     assert "does not fit" in capsys.readouterr().out
+
+
+def test_off_centre_machine_file_is_checked_at_its_actual_position(sample_plan, tmp_path, capsys):
+    source, target = tmp_path / "off.dst", tmp_path / "off.jef"
+    write_design(sample_plan.moved(60, 0), source, WriteOptions(centre=False))
+    assert main(["check", str(source), "--hoop", "RE20b"]) == 1
+    assert "current position" in capsys.readouterr().out
+    assert main(["convert", str(source), str(target), "--no-centre"]) == 0
+    assert read_design(target).info.hoop_code == 4
+    assert main(["convert", str(source), str(target), "--hoop", "RE20b"]) == 0
+    assert main(["check", str(target), "--hoop", "RE20b"]) == 0
 
 
 def test_convert_keeps_the_design(tmp_path, capsys):

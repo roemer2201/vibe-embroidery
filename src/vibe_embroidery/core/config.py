@@ -64,7 +64,10 @@ class Config:
             if isinstance(value, type(default)):
                 setattr(config, name, value)
         config.hoop_codes = {
-            str(k): int(v) for k, v in config.hoop_codes.items() if isinstance(v, int)
+            k: v for k, v in config.hoop_codes.items() if type(v) is int and 0 <= v <= 0xFFFFFFFF
+        }
+        config.window = {
+            k: v for k, v in config.window.items() if isinstance(v, str) and v.isascii()
         }
         config.recent_files = [str(p) for p in config.recent_files][:_MAX_RECENT]
         return config

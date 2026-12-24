@@ -20,7 +20,7 @@ from vibe_embroidery.formats import (
     read_design,
     write_design,
 )
-from vibe_embroidery.formats.base import ascii_name, plan_to_pattern
+from vibe_embroidery.formats.base import ascii_name, plan_to_pattern, verify_written
 
 JEF, DST = FORMATS
 
@@ -42,6 +42,48 @@ def test_jef_keeps_thread_colours(sample_plan):
     data, _ = encode_design(sample_plan, JEF, WriteOptions())
     threads = [b.thread for b in JEF.decode(data, "").plan.colour_blocks]
     assert threads == [b.thread for b in sample_plan.colour_blocks]
+
+
+def stopped_plan():
+    """Two pauses on the same thread, then a different thread."""
+    line = np.array([[0, 0], [1, 0]])
+    return StitchPlan.from_steps(
+        PlanStep(janome_chart()[colour], StitchRun(line + i * 2, stop=i in (1, 2)))
+        for i, colour in enumerate((0, 0, 0, 1))
+    )
+
+
+@pytest.mark.parametrize("file_format", FORMATS, ids=lambda f: f.id)
+def test_stops_survive_conversion(file_format):
+    data, _ = encode_design(stopped_plan(), file_format, WriteOptions())
+    again = file_format.decode(data, "").plan
+    assert [b.stitches for b in again.colour_blocks] == [2, 2, 2, 2]
+    if file_format is JEF:
+        assert struct.unpack_from("<4I", data, 0x74) == (1, 0, 0, 2)
+        assert [s.run.stop for s in again] == [False, True, True, False]
+        assert [s.thread for s in again] == [s.thread for s in stopped_plan()]
+
+
+def test_repeated_jef_colour_still_means_a_pause():
+    data = bytearray(JEF.encode(stopped_plan(), WriteOptions())[0])
+    struct.pack_into("<4I", data, 0x74, 1, 1, 1, 2)
+    again = JEF.decode(bytes(data)).plan
+    assert [s.run.stop for s in again] == [False, True, True, False]
+
+
+def test_verification_checks_where_colour_changes_happen():
+    points = np.array([[0, 0], [1, 0], [2, 0], [3, 0]])
+
+    def split_at(index):
+        return StitchPlan.from_steps(
+            [
+                PlanStep(janome_chart()[i], StitchRun(p))
+                for i, p in enumerate(np.split(points, [index]))
+            ]
+        )
+
+    with pytest.raises(FormatError, match="colour"):
+        verify_written(split_at(1), split_at(2), WriteOptions(centre=False))
 
 
 def test_every_janome_colour_survives_jef():
@@ -107,6 +149,18 @@ def test_jef_extents_of_an_off_centre_design(sample_plan):
     assert [left, top, right, bottom] == expected
 
 
+def test_off_centre_hoop_accounts_for_position():
+    points = np.array([[60, -125], [61, -124]])
+    plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
+    hoop = get_hoop("RE28b")
+    _, centred = encode_design(plan, JEF, WriteOptions(hoop=hoop))
+    assert centred.hoop.code == 1
+    data, offset = encode_design(plan, JEF, WriteOptions(hoop=hoop, centre=False))
+    assert not offset.hoop.documented
+    assert struct.unpack_from("<4i", data, 100) == (1600, 150, 390, 2640)
+    assert np.array_equal(JEF.decode(data).plan.flat.xy, points)
+
+
 def test_learned_hoop_code_is_written():
     points = np.array([[-90.0, -130.0], [90.0, 130.0]])
     steps = [PlanStep(janome_chart()[0], StitchRun(p, Lead.TRIM)) for p in (points[:1], points[1:])]
@@ -122,6 +176,12 @@ def test_learned_hoop_code_is_written():
     assert JEF.decode(data, "").info.hoop_code == 29
     # The distances to the edges of the actual hoop: 100 - 90 and 140 - 130 mm.
     assert struct.unpack_from("<4i", data, 100) == (100, 100, 100, 100)
+
+
+@pytest.mark.parametrize("code", [-1, 2**32])
+def test_invalid_hoop_code_is_reported(sample_plan, code):
+    with pytest.raises(FormatError, match="hoop code"):
+        encode_design(sample_plan, JEF, WriteOptions(hoop_code=code))
 
 
 def test_long_moves_are_split_into_legal_records():

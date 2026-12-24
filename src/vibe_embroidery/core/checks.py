@@ -39,6 +39,7 @@ class Severity(enum.Enum):
 MESSAGES: dict[str, str] = {
     "empty": "The design contains no stitches.",
     "hoop": "The design ({width:.0f} x {height:.0f} mm) does not fit into the hoop {hoop}.",
+    "position": "At its current position the design extends outside the hoop {hoop}.",
     "hoop_other": "It would fit into the hoop {other}.",
     "stitches": "{count} stitches are more than the machine accepts ({limit}).",
     "very_long": "{count} stitches are longer than {limit} mm and will be interrupted by jumps.",
@@ -62,11 +63,11 @@ class Issue:
         return MESSAGES[self.code].format(**self.values)
 
 
-def check_plan(plan: StitchPlan, document: Document) -> list[Issue]:
+def check_plan(plan: StitchPlan, document: Document, *, centre: bool = True) -> list[Issue]:
     """All issues of a design, most severe first."""
     if len(plan) == 0:
         return [Issue(Severity.ERROR, "empty")]
-    issues = _check_size(plan, document)
+    issues = _check_size(plan, document, centre)
     issues += _check_lengths(plan)
     issues += _check_density(plan)
     issues += _check_appliques(plan, document)
@@ -74,13 +75,15 @@ def check_plan(plan: StitchPlan, document: Document) -> list[Issue]:
     return sorted(issues, key=lambda issue: order.index(issue.severity))
 
 
-def _check_size(plan: StitchPlan, document: Document) -> list[Issue]:
+def _check_size(plan: StitchPlan, document: Document, centre: bool) -> list[Issue]:
     issues = []
     bounds, hoop = plan.bounds, document.hoop
-    if not hoop.fits(bounds.width, bounds.height):
+    width, height = bounds.required_field(centre)
+    if not hoop.fits(width, height):
         values = {"width": bounds.width, "height": bounds.height, "hoop": hoop.label.strip()}
-        issues.append(Issue(Severity.ERROR, "hoop", values))
-        other = smallest_hoop(bounds.width, bounds.height)
+        code = "position" if hoop.fits(bounds.width, bounds.height) else "hoop"
+        issues.append(Issue(Severity.ERROR, code, values))
+        other = smallest_hoop(width, height)
         if other is not None:
             issues.append(Issue(Severity.INFO, "hoop_other", {"other": other.label}))
     count = len(plan.flat)

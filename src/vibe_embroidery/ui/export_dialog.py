@@ -194,22 +194,18 @@ class ExportDialog(QDialog):
         path = self.path
         self.target.setText(str(path))
         hoop, bounds = self._document.hoop, self._plan.bounds
-        reach_x = max(-bounds.min_x, bounds.max_x)
-        reach_y = max(-bounds.min_y, bounds.max_y)
-        inside = hoop.fits(2 * reach_x, 2 * reach_y)
+        inside = hoop.fits(*bounds.required_field(centre=False))
         self.outside.setVisible(not self.centre.isChecked() and not inside)
         self.save_button.setEnabled(bool(ascii_name(self.name.text(), 40)) and len(self._plan) > 0)
         self._show_hoop()
 
     def _show_hoop(self) -> None:
         document = self._document
-        bounds = self._plan.bounds
-        choice = choose_jef_code(
-            bounds.width, bounds.height, document.hoop, self._config.hoop_codes
-        )
+        width, height = self._plan.bounds.required_field(self.centre.isChecked())
+        choice = choose_jef_code(width, height, document.hoop, self._config.hoop_codes)
         label = names.hoop_label(document.hoop_id)
         learned = document.hoop_id in self._config.hoop_codes
-        if not document.hoop.fits(bounds.width, bounds.height):
+        if not document.hoop.fits(width, height):
             text = tr("The design does not fit into the hoop {hoop}.", hoop=label)
         elif learned:
             text = tr(

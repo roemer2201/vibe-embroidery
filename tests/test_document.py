@@ -146,3 +146,11 @@ def test_damaged_config_yields_defaults(content):
     Config.path().parent.mkdir(parents=True)
     Config.path().write_text(content)
     assert Config.load() == Config()
+
+
+def test_invalid_settings_do_not_break_startup_or_export():
+    Config.path().parent.mkdir(parents=True)
+    Config.path().write_text(
+        '{"hoop_codes":{"RE28b":29,"RE36b":-2,"B":true},"window":{"geometry":1,"state":null}}'
+    )
+    assert Config.load() == Config(hoop_codes={"RE28b": 29})
