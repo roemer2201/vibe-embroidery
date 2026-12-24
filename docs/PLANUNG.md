@@ -41,7 +41,8 @@ Maschine steht noch aus (siehe [Offene Punkte](#9-offene-punkte)).
 ### Vorerst keine Ziele
 
 Fotostickerei, freies Bearbeiten einzelner Knotenpunkte, weitere Dateiformate (PES, VP3 usw.)
-und das editierbare Janome-Format JEF+. Die Architektur soll sie aber nicht verbauen.
+und das Schreiben des editierbaren Janome-Formats JEF+. Lesen lässt es sich, weil die Stiche darin genauso
+abgelegt sind wie in JEF. Die Architektur soll das Übrige nicht verbauen.
 
 ---
 
@@ -274,6 +275,7 @@ Sie ersetzen keinen Probestick auf dem echten Stoff.
 | --- | --- |
 | Formate | Schreiben, Zurücklesen, Vergleich. Zusätzlich Prüfung der Header-Felder Byte für Byte |
 | Export im Betrieb | Jede exportierte Datei wird sofort zurückgelesen und mit dem Stichplan verglichen |
+| Echte Dateien | Einmalig mit 112 DST-, 273 JEF- und 99 JEF+-Dateien [F8], [F9], [F10]: Jeder Stich stimmt mit einem zweiten, unabhängig geschriebenen Leser überein. Die Dateien sind urheberrechtlich geschützt und liegen deshalb nicht im Repository |
 | Stichgeneratoren | Messung: Deckung der Fläche, Stiche außerhalb der Form, kürzester und längster Stich |
 | Monogramme | Alle mitgelieferten Schriften mit allen Buchstaben, inklusive Umlauten |
 | Bildumwandlung | Synthetische Testbilder mit bekannter Lösung |
@@ -354,6 +356,9 @@ Netzwerkfreigaben der Arbeitsumgebung nicht möglich. Quelltexte von Paketen aus
 - [F5] Inkscape-Forum, JEF für Janome/Elna: <https://inkscape.org/forums/embroidery/converting-inkstitch-embroidery-files-for-a-janomeelna-machine/>
 - [F6] oxideav-embroidery, Quelltext `jef.rs`: <https://crates.io/crates/oxideav-embroidery>
 - [F7] pystitch: <https://pypi.org/project/pystitch/>
+- [F8] Kostenlose Motive von Janome Australien (JEF, JEF+), Links beim Händler Everton Park: <https://www.janomesewingcentre.com.au/free-embroidery-designs/>
+- [F9] Gunold, kostenlose Motive (DST mit Farbplan): <https://www.gunold.com/faqs/free-embroidery-designs/all-embroidery-designs/>
+- [F10] Sew4Home, kostenlose Motive (JEF, JEF+, JPX): <https://sew4home.com/category/decor/embroidery-designs/>
 
 **Stickparameter**
 

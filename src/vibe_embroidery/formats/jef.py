@@ -6,7 +6,7 @@ Header layout (little endian, 32 bit), as far as it is publicly known:
 offset content
 ====== =====================================================================
 0      offset of the first stitch: 0x74 + 8 * number of colours
-4      flags (0x14, or 0x0A in files without a date)
+4      flags: 0x14, 0x0A in files without a date, 0x01 in older files of Janome
 8      date as text, 14 characters, followed by two zero bytes
 24     number of colours
 28     number of stitch records
@@ -18,6 +18,10 @@ offset content
 100    the same for "another hoop"
 116    colour index per colour, then the thread type (13) per colour
 ====== =====================================================================
+
+JEF+, the editable format of Janome, has the same header with the flags 0x01 and the
+same stitch records. The names of the threads stand between header and stitches, so
+the offset of the first stitch is larger.
 """
 
 from __future__ import annotations
@@ -47,17 +51,14 @@ from vibe_embroidery.formats.base import (
 _HEADER_SIZE = 0x74
 _HOOP_CODE_OFFSET = 32
 _EXTENTS_OFFSET = 36
-_FLAG_EDITABLE = 1  # JEF+ and JPX share the container but store colours differently
 
 
 def decode(data: bytes, name: str = "") -> DesignFile:
-    """Parse the content of a JEF file."""
+    """Parse the content of a JEF or JEF+ file."""
     if len(data) < _HEADER_SIZE + 2:
         raise FormatError("not a JEF file: too short")
     offset, flags = struct.unpack_from("<II", data, 0)
     colours, records, hoop_code = struct.unpack_from("<III", data, 24)
-    if flags == _FLAG_EDITABLE:
-        raise FormatError("JEF+ and JPX files are not supported, only JEF")
     if not _HEADER_SIZE <= offset < len(data) or offset < _HEADER_SIZE + 4 * colours:
         raise FormatError("not a JEF file: the header is inconsistent")
 

@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from vibe_embroidery.core.document import DEFAULT_BACKGROUND
-from vibe_embroidery.formats import FORMATS, FormatError, read_design
+from vibe_embroidery.formats import READABLE, FormatError, read_design
 from vibe_embroidery.ui.i18n import error_text, tr
 from vibe_embroidery.ui.icons import icon
 from vibe_embroidery.ui.info import summary
@@ -39,11 +39,10 @@ _PATH = Qt.ItemDataRole.UserRole
 
 def embroidery_files(folder: Path, deep: bool) -> list[Path]:
     """All readable embroidery files, sorted by name."""
-    extensions = {f.extension for f in FORMATS}
     found = []
     try:
         for path in folder.rglob("*") if deep else folder.iterdir():
-            if path.suffix.lower() in extensions and path.is_file():
+            if path.suffix.lower() in READABLE and path.is_file():
                 found.append(path)
                 if len(found) >= _MOST:
                     break

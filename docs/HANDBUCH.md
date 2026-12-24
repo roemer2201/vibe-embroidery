@@ -32,7 +32,7 @@ stammen aus der Dokumentation eines Fachprogramms, die übrigen sind Startwerte 
 
 ## 2. Stickdateien ansehen
 
-**Datei > Öffnen** liest JEF, DST, eigene Projekte (`.vemb`) und Bilder. Dateien lassen sich auch in das
+**Datei > Öffnen** liest JEF, JEF+, DST, eigene Projekte (`.vemb`) und Bilder. Dateien lassen sich auch in das
 Fenster ziehen. **Datei > Übersicht eines Ordners** zeigt alle Stickdateien eines Ordners als Vorschau.
 
 DST-Dateien enthalten keine Farben. Die Anwendung vergibt dafür eigene, die sich rechts ändern lassen.

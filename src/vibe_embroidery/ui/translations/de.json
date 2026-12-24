@@ -9,7 +9,6 @@
   "not a DST file": "keine DST-Datei",
   "damaged DST file: {error}": "beschädigte DST-Datei: {error}",
   "not a JEF file: too short": "keine JEF-Datei: zu kurz",
-  "JEF+ and JPX files are not supported, only JEF": "JEF+ und JPX werden nicht unterstützt, nur JEF",
   "not a JEF file: the header is inconsistent": "keine JEF-Datei: Der Kopf der Datei ist widersprüchlich",
   "damaged JEF file: {error}": "beschädigte JEF-Datei: {error}",
   "invalid JEF hoop code: {code}": "ungültiger JEF-Rahmencode: {code}",

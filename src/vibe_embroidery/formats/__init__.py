@@ -9,6 +9,7 @@ from vibe_embroidery.formats.base import (
 )
 from vibe_embroidery.formats.registry import (
     FORMATS,
+    READABLE,
     FileFormat,
     encode_design,
     format_for_path,
@@ -18,6 +19,7 @@ from vibe_embroidery.formats.registry import (
 
 __all__ = [
     "FORMATS",
+    "READABLE",
     "DesignFile",
     "FileFormat",
     "FileInfo",

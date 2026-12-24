@@ -163,6 +163,13 @@ def test_open_embroidery_files(window, qtbot, sample_plan, tmp_path):
     assert window.config.recent_files[0].endswith("sample.dst")
 
 
+def test_open_editable_jef(window, qtbot, sample_plan, editable_jef):
+    assert window.open_file(editable_jef)
+    settle(qtbot, window)
+    assert len(window.session.plan.flat) == len(sample_plan.flat)
+    assert window.session.document.name == "editable"
+
+
 def test_broken_file_shows_a_message(window, dialogs, tmp_path):
     path = tmp_path / "broken.jef"
     path.write_bytes(b"nonsense")

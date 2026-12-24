@@ -1,6 +1,7 @@
 """Shared test configuration."""
 
 import os
+import struct
 
 # Qt must not need a display while testing.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -12,6 +13,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 from vibe_embroidery.core.config import Config
 from vibe_embroidery.core.stitchplan import Lead, PlanStep, StitchPlan, StitchRun
 from vibe_embroidery.core.threads import janome_chart
+from vibe_embroidery.formats import WriteOptions, write_design
 from vibe_embroidery.ui import i18n, theme
 from vibe_embroidery.ui.main_window import MainWindow
 
@@ -50,6 +52,21 @@ def sample_plan(rng):
             PlanStep(chart[3], StitchRun(walk(80, 5, -5), Lead.TRIM)),
         ]
     )
+
+
+@pytest.fixture
+def editable_jef(sample_plan, tmp_path):
+    """The sample as JEF+: the names of the threads stand between header and stitches."""
+    path = tmp_path / "editable.jef"
+    write_design(sample_plan, path, WriteOptions(hoop_code=42))
+    data = path.read_bytes()
+    path.unlink()
+    start, colours = (struct.unpack_from("<I", data, at)[0] for at in (0, 24))
+    head = bytearray(data[:start] + b"225 Red, JANOME\0" * colours + bytes(6))
+    struct.pack_into("<II", head, 0, len(head), 1)
+    path = tmp_path / "editable.JEF+"
+    path.write_bytes(bytes(head) + data[start:])
+    return path
 
 
 # User interface --------------------------------------------------------------

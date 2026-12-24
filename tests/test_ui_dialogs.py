@@ -492,7 +492,7 @@ def test_cancelling_settings_restores_hoop_codes(qtbot, dialogs):
     assert config.hoop_codes == {"RE28b": 29}
 
 
-def test_overview_of_a_folder(qtbot, dialogs, sample_plan, tmp_path):
+def test_overview_of_a_folder(qtbot, dialogs, sample_plan, editable_jef, tmp_path):
     write_design(sample_plan, tmp_path / "b.jef")
     write_design(sample_plan, tmp_path / "A.dst")
     (tmp_path / "broken.jef").write_bytes(b"x")
@@ -500,8 +500,8 @@ def test_overview_of_a_folder(qtbot, dialogs, sample_plan, tmp_path):
     (tmp_path / "sub").mkdir()
     write_design(sample_plan, tmp_path / "sub" / "c.jef")
     names = [p.name for p in embroidery_files(tmp_path, False)]
-    assert names == ["A.dst", "b.jef", "broken.jef"]
-    assert len(embroidery_files(tmp_path, True)) == 4
+    assert names == ["A.dst", "b.jef", "broken.jef", "editable.JEF+"]
+    assert len(embroidery_files(tmp_path, True)) == 5
     dialog = BrowserDialog(tmp_path)
     qtbot.addWidget(dialog)
     qtbot.waitUntil(lambda: "stitches" in dialog.list.item(1).toolTip(), timeout=10000)

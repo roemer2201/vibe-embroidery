@@ -44,6 +44,27 @@ def test_jef_keeps_thread_colours(sample_plan):
     assert threads == [b.thread for b in sample_plan.colour_blocks]
 
 
+def test_files_of_older_janome_software_are_read(sample_plan):
+    # Janome marked its own JEF files with the flags 1 until about 2014.
+    data = bytearray(JEF.encode(sample_plan, WriteOptions())[0])
+    wanted = JEF.decode(bytes(data)).plan
+    struct.pack_into("<I", data, 4, 1)
+    again = JEF.decode(bytes(data)).plan
+    assert np.array_equal(again.flat.xy, wanted.flat.xy)
+    assert [b.thread for b in again.colour_blocks] == [b.thread for b in wanted.colour_blocks]
+
+
+def test_editable_jef_can_be_read_but_not_written(sample_plan, editable_jef):
+    design = read_design(editable_jef)
+    assert len(design.plan.flat) == len(sample_plan.flat)
+    assert [b.thread for b in design.plan.colour_blocks] == [
+        b.thread for b in sample_plan.colour_blocks
+    ]
+    assert design.info.hoop_code == 42
+    with pytest.raises(FormatError, match="unsupported file type"):
+        write_design(sample_plan, editable_jef.with_name("new.jef+"))
+
+
 def stopped_plan():
     """Two pauses on the same thread, then a different thread."""
     line = np.array([[0, 0], [1, 0]])

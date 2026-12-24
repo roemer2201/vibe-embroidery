@@ -43,7 +43,7 @@ from vibe_embroidery.core.files import safe_name
 from vibe_embroidery.core.hoops import smallest_hoop
 from vibe_embroidery.core.project_io import EXTENSION, ProjectError, load_project, save_project
 from vibe_embroidery.digitize.planner import Planner
-from vibe_embroidery.formats import FORMATS, FormatError, read_design
+from vibe_embroidery.formats import READABLE, FormatError, read_design
 from vibe_embroidery.imaging.loader import EXTENSIONS as PICTURES
 from vibe_embroidery.imaging.loader import PictureError
 from vibe_embroidery.lettering.monogram import is_monogram, spec_from_recipe, spec_to_recipe
@@ -66,8 +66,6 @@ from vibe_embroidery.ui.widgets import heading, hint
 from vibe_embroidery.ui.worksheet import WorksheetDialog, applique_pieces, save_template
 
 log = logging.getLogger(__name__)
-
-STITCH_FILES = tuple(f.extension for f in FORMATS)
 
 
 def pattern(extensions: Sequence[str]) -> str:
@@ -491,8 +489,8 @@ class MainWindow(QMainWindow):
 
     def open(self) -> None:
         filters = [
-            f"{tr('All supported files')} ({pattern([EXTENSION, *STITCH_FILES, *PICTURES])})",
-            f"{tr('Embroidery files')} ({pattern(STITCH_FILES)})",
+            f"{tr('All supported files')} ({pattern([EXTENSION, *READABLE, *PICTURES])})",
+            f"{tr('Embroidery files')} ({pattern(READABLE)})",
             f"{tr('Projects')} ({pattern([EXTENSION])})",
             f"{tr('Pictures')} ({pattern(PICTURES)})",
         ]
@@ -544,7 +542,7 @@ class MainWindow(QMainWindow):
             self,
             tr("Insert embroidery file"),
             self._start_directory(),
-            f"{tr('Embroidery files')} ({pattern([*STITCH_FILES, EXTENSION])})",
+            f"{tr('Embroidery files')} ({pattern([*READABLE, EXTENSION])})",
         )
         if path:
             self.insert_file(Path(path))

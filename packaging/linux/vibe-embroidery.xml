@@ -10,6 +10,7 @@
     <comment>Janome embroidery file</comment>
     <comment xml:lang="de">Stickdatei (Janome)</comment>
     <glob pattern="*.jef"/>
+    <glob pattern="*.jef+"/>
   </mime-type>
   <mime-type type="application/x-embroidery-dst">
     <comment>Tajima embroidery file</comment>

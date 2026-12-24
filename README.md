@@ -6,7 +6,7 @@ Stickdateien ansehen, prüfen und selbst erstellen, unter Windows und Linux.
 
 ## Was die Anwendung kann
 
-- **Stickdateien anzeigen** (JEF und DST): mit Rahmen, Raster und realistischen Fäden. Eine Simulation
+- **Stickdateien anzeigen** (JEF, JEF+ und DST): mit Rahmen, Raster und realistischen Fäden. Eine Simulation
   zeigt Stich für Stich, wie das Motiv entsteht. Die Ordnerübersicht zeigt alle Stickdateien als Vorschau.
 - **Bilder umwandeln**: Logos, Cliparts und Grafiken werden zu Füllstich und Satin, Strichzeichnungen zu
   sauberen Linien. Lesbar sind PNG, JPG, SVG, BMP, GIF, WebP und TIFF.

@@ -29,27 +29,32 @@ class FileFormat:
     description: str
     decode: Callable[[bytes, str], DesignFile]
     encode: Callable[[StitchPlan, WriteOptions], tuple[bytes, HoopCodeChoice | None]]
+    also_reads: tuple[str, ...] = ()  # further extensions that can only be opened
 
 
 FORMATS: tuple[FileFormat, ...] = (
-    FileFormat("jef", ".jef", "Janome JEF", jef.decode, jef.encode),
+    FileFormat("jef", ".jef", "Janome JEF", jef.decode, jef.encode, also_reads=(".jef+",)),
     FileFormat("dst", ".dst", "Tajima DST", dst.decode, dst.encode),
 )
 
 
-def format_for_path(path: str | os.PathLike[str]) -> FileFormat:
+# The extensions of all files that can be opened
+READABLE: tuple[str, ...] = tuple(e for f in FORMATS for e in (f.extension, *f.also_reads))
+
+
+def format_for_path(path: str | os.PathLike[str], reading: bool = False) -> FileFormat:
     """The format that belongs to the extension of ``path``."""
     extension = Path(path).suffix.lower()
     for candidate in FORMATS:
-        if candidate.extension == extension:
+        if extension == candidate.extension or (reading and extension in candidate.also_reads):
             return candidate
     raise FormatError("unsupported file type: {extension}", extension=extension or "-")
 
 
 def read_design(path: str | os.PathLike[str]) -> DesignFile:
-    """Read a DST or JEF file."""
+    """Read a DST, JEF or JEF+ file."""
     source = Path(path)
-    file_format = format_for_path(source)
+    file_format = format_for_path(source, reading=True)
     design = file_format.decode(source.read_bytes(), source.stem)
     if len(design.plan) == 0:
         raise FormatError("the file contains no stitches")

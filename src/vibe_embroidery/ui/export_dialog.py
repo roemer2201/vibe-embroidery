@@ -304,7 +304,7 @@ def learn_hoop_code(hoop_id: str, config: Config, parent: QWidget) -> bool:
         parent,
         tr("Choose a JEF file for the hoop {hoop}", hoop=label),
         config.last_directory or str(Path.home()),
-        "JEF (*.jef *.JEF)",
+        "JEF (*.jef *.JEF *.jef+ *.JEF+)",
     )
     if not path:
         return False
