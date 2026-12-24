@@ -1,0 +1,143 @@
+"""Design elements: shapes with stitch settings, or ready-made stitches.
+
+Elements are immutable. Editing means replacing an element by a changed copy, which
+keeps undo simple and lets unchanged elements reuse their computed stitches.
+"""
+
+from __future__ import annotations
+
+import enum
+import math
+import uuid
+from dataclasses import dataclass, field, replace
+
+import numpy as np
+from shapely import affinity
+from shapely.geometry.base import BaseGeometry
+
+from vibe_embroidery.core.stitchplan import Bounds, StitchRun, concat_points
+from vibe_embroidery.core.threads import Thread
+
+IDENTITY = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex[:12]
+
+
+class StitchType(enum.Enum):
+    """How a shape is turned into stitches."""
+
+    FILL = "fill"  # rows of stitches (tatami)
+    SATIN = "satin"  # columns following the shape
+    FILL_SATIN = "fill_satin"  # rows with a satin border on top
+    BORDER = "border"  # satin line along the outline only
+    RUN = "run"  # running stitch along the line or outline
+
+
+@dataclass(frozen=True)
+class StitchSettings:
+    """Stitch parameters of a shape. ``None`` means "use the fabric preset"."""
+
+    stitch_type: StitchType = StitchType.FILL
+    # Rows
+    row_spacing: float | None = None
+    fill_length: float | None = None
+    # Degrees counter-clockwise from horizontal as seen on screen, None = automatic
+    fill_angle: float | None = None
+    # Satin
+    satin_spacing: float | None = None
+    min_width: float = 1.0  # thinner columns are widened to stay sewable
+    max_width: float = 7.0  # longer satin stitches are split
+    line_width: float = 2.0  # width of satin lines and borders
+    # Running stitch
+    run_length: float = 2.5
+    run_passes: int = 1  # 1 = single, 2 = there and back, 3 = triple stitch
+    # Common
+    pull_compensation: float | None = None
+    underlay: int | None = None  # 0 = none .. 3 = heavy
+
+
+@dataclass(frozen=True, eq=False)
+class ShapeElement:
+    """An area or a set of lines that is digitized with the given settings."""
+
+    geometry: BaseGeometry
+    thread: Thread
+    settings: StitchSettings = field(default_factory=StitchSettings)
+    name: str = ""
+    id: str = field(default_factory=new_id)
+    group: str = ""
+    visible: bool = True
+
+    @property
+    def is_area(self) -> bool:
+        return self.geometry.geom_type in ("Polygon", "MultiPolygon")
+
+    @property
+    def bounds(self) -> Bounds:
+        if self.geometry.is_empty:
+            return Bounds(0.0, 0.0, 0.0, 0.0)
+        return Bounds(*(float(v) for v in self.geometry.bounds))
+
+    def transformed(self, matrix: np.ndarray) -> ShapeElement:
+        """Apply a 2x3 affine matrix. Stitch density stays the same."""
+        (a, b, tx), (c, d, ty) = matrix.tolist()
+        geometry = affinity.affine_transform(self.geometry, [a, b, c, d, tx, ty])
+        settings = self.settings
+        if settings.fill_angle is not None:
+            angle = math.radians(settings.fill_angle)
+            x, y = math.cos(angle), -math.sin(angle)  # y points down
+            turned = math.degrees(math.atan2(-(c * x + d * y), a * x + b * y)) % 180.0
+            settings = replace(settings, fill_angle=round(turned, 3) % 180.0)
+        return replace(self, geometry=geometry, settings=settings)
+
+
+@dataclass(frozen=True, eq=False)
+class StitchElement:
+    """Stitches from an embroidery file, sewn exactly as they are."""
+
+    runs: tuple[StitchRun, ...]
+    thread: Thread
+    name: str = ""
+    id: str = field(default_factory=new_id)
+    group: str = ""
+    visible: bool = True
+
+    @property
+    def bounds(self) -> Bounds:
+        return Bounds.of(concat_points([r.points for r in self.runs]))
+
+    def transformed(self, matrix: np.ndarray) -> StitchElement:
+        return replace(self, runs=tuple(r.transformed(matrix) for r in self.runs))
+
+
+Element = ShapeElement | StitchElement
+
+
+def translation(dx: float, dy: float) -> np.ndarray:
+    return np.array([[1.0, 0.0, dx], [0.0, 1.0, dy]])
+
+
+def compose(outer: np.ndarray, inner: np.ndarray) -> np.ndarray:
+    """The matrix that applies ``inner`` first and ``outer`` second."""
+    linear = outer[:, :2] @ inner[:, :2]
+    offset = outer[:, :2] @ inner[:, 2] + outer[:, 2]
+    return np.column_stack([linear, offset])
+
+
+def about(centre: tuple[float, float], linear: np.ndarray) -> np.ndarray:
+    """A linear transformation that keeps ``centre`` in place."""
+    c = np.array(centre)
+    return np.column_stack([linear, c - linear @ c])
+
+
+def rotation(degrees: float, centre: tuple[float, float] = (0.0, 0.0)) -> np.ndarray:
+    """Rotation, clockwise on screen for positive angles."""
+    r = math.radians(degrees)
+    return about(centre, np.array([[math.cos(r), -math.sin(r)], [math.sin(r), math.cos(r)]]))
+
+
+def scaling(sx: float, sy: float, centre: tuple[float, float] = (0.0, 0.0)) -> np.ndarray:
+    """Scaling; negative factors mirror."""
+    return about(centre, np.diag([sx, sy]))

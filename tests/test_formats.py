@@ -1,0 +1,189 @@
+"""DST and JEF: round trips, header fields and damaged files."""
+
+import contextlib
+import io
+import struct
+
+import numpy as np
+import pystitch
+import pytest
+
+from vibe_embroidery.core.hoops import get_hoop
+from vibe_embroidery.core.stitchplan import Lead, PlanStep, StitchPlan, StitchRun
+from vibe_embroidery.core.threads import janome_chart
+from vibe_embroidery.formats import (
+    FORMATS,
+    FormatError,
+    WriteOptions,
+    encode_design,
+    format_for_path,
+    read_design,
+    write_design,
+)
+from vibe_embroidery.formats.base import ascii_name, plan_to_pattern
+
+JEF, DST = FORMATS
+
+
+@pytest.mark.parametrize("file_format", FORMATS, ids=lambda f: f.id)
+@pytest.mark.parametrize("trims", [True, False])
+@pytest.mark.parametrize("centre", [True, False])
+def test_round_trip_keeps_every_stitch(sample_plan, file_format, trims, centre):
+    options = WriteOptions(name="Test", trims=trims, centre=centre)
+    data, report = encode_design(sample_plan, file_format, options)
+    again = file_format.decode(data, "Test").plan
+    assert report.stitches == len(sample_plan.flat) == len(again.flat)
+    offset = np.array(sample_plan.bounds.centre) if centre else np.zeros(2)
+    assert np.abs(again.flat.xy - (sample_plan.flat.xy - offset)).max() <= 0.11
+    assert len(again.colour_blocks) == 3
+
+
+def test_jef_keeps_thread_colours(sample_plan):
+    data, _ = encode_design(sample_plan, JEF, WriteOptions())
+    threads = [b.thread for b in JEF.decode(data, "").plan.colour_blocks]
+    assert threads == [b.thread for b in sample_plan.colour_blocks]
+
+
+def test_every_janome_colour_survives_jef():
+    chart = janome_chart()
+    line = np.array([[0.0, 0.0], [2.0, 0.0], [4.0, 0.0]])
+    plan = StitchPlan.from_steps([PlanStep(t, StitchRun(line)) for t in chart])
+    data, _ = encode_design(plan, JEF, WriteOptions())
+    assert tuple(b.thread for b in JEF.decode(data, "").plan.colour_blocks) == chart
+
+
+def test_dst_reports_missing_colours(sample_plan):
+    data, _ = encode_design(sample_plan, DST, WriteOptions(name="Probe"))
+    design = DST.decode(data, "")
+    assert not design.info.has_colours
+    assert design.info.name == "Probe"
+
+
+def test_dst_header_has_the_documented_layout(sample_plan):
+    data, _ = encode_design(sample_plan, DST, WriteOptions(name="A name that is far too long"))
+    header = data[:512]
+    fields = header.split(b"\x1a")[0].split(b"\r")
+    assert fields[0] == b"LA:A name that is f"[:19]
+    assert len(fields[0]) == 3 + 16
+    assert [f[:3] for f in fields[1:3]] == [b"ST:", b"CO:"]
+    assert int(fields[2][3:]) == 2
+    assert header[-1:] == b" "
+    assert data[-3:] == b"\x00\x00\xf3"
+    assert (len(data) - 512) % 3 == 0
+
+
+def test_jef_equals_the_reference_library(sample_plan):
+    """Centred designs up to 200 x 200 mm must stay byte-identical to pystitch."""
+    options = WriteOptions(trims=True, centre=True)
+    ours, _ = encode_design(sample_plan, JEF, options)
+    stream = io.BytesIO()
+    pystitch.write_jef(plan_to_pattern(sample_plan, options), stream, {"trims": True})
+    theirs = stream.getvalue()
+    # Bytes 8 to 21 hold the current date and time.
+    assert ours[:8] + ours[22:] == theirs[:8] + theirs[22:]
+
+
+def test_jef_header_fields(sample_plan):
+    data, report = encode_design(sample_plan, JEF, WriteOptions(hoop=get_hoop("RE20b")))
+    offset, _ = struct.unpack_from("<II", data, 0)
+    colours, records, hoop = struct.unpack_from("<III", data, 24)
+    assert colours == 3
+    assert offset == 0x74 + 8 * colours
+    assert hoop == 2 == report.hoop.code
+    # Stitches count once, jumps and colour changes twice, plus the end marker.
+    body, count, position = data[offset:], 0, 0
+    while body[position : position + 2] != b"\x80\x10":
+        long_record = body[position] == 0x80
+        count += 2 if long_record else 1
+        position += 4 if long_record else 2
+    assert records == count + 1
+
+
+def test_jef_extents_of_an_off_centre_design(sample_plan):
+    data, _ = encode_design(sample_plan, JEF, WriteOptions(centre=False))
+    left, top, right, bottom = struct.unpack_from("<4i", data, 36)
+    b = sample_plan.bounds
+    expected = [round(v * 10) for v in (-b.min_x, -b.min_y, b.max_x, b.max_y)]
+    assert [left, top, right, bottom] == expected
+
+
+def test_learned_hoop_code_is_written():
+    points = np.array([[-90.0, -130.0], [90.0, 130.0]])
+    steps = [PlanStep(janome_chart()[0], StitchRun(p, Lead.TRIM)) for p in (points[:1], points[1:])]
+    plan = StitchPlan.from_steps(steps)
+    hoop = get_hoop("RE28b")
+    _, unknown = encode_design(plan, JEF, WriteOptions(hoop=hoop))
+    assert not unknown.hoop.documented
+    data, known = encode_design(
+        plan, JEF, WriteOptions(hoop=hoop, learned_hoop_codes={"RE28b": 29})
+    )
+    assert known.hoop.documented
+    assert struct.unpack_from("<I", data, 32)[0] == 29
+    assert JEF.decode(data, "").info.hoop_code == 29
+    # The distances to the edges of the actual hoop: 100 - 90 and 140 - 130 mm.
+    assert struct.unpack_from("<4i", data, 100) == (100, 100, 100, 100)
+
+
+def test_long_moves_are_split_into_legal_records():
+    points = np.array([[-95.0, -95.0], [95.0, 95.0], [95.0, 60.0]])
+    plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
+    for file_format in FORMATS:
+        data, _ = encode_design(plan, file_format, WriteOptions())
+        assert len(file_format.decode(data, "").plan.flat) == 3
+
+
+def test_library_reads_our_files(sample_plan, tmp_path):
+    for file_format in FORMATS:
+        path = tmp_path / f"design{file_format.extension}"
+        write_design(sample_plan, path)
+        pattern = pystitch.read(str(path))
+        assert pattern.count_stitch_commands(pystitch.STITCH) == len(sample_plan.flat)
+
+
+def test_file_functions(sample_plan, tmp_path):
+    path = tmp_path / "design.JEF"
+    report = write_design(sample_plan, path)
+    assert path.stat().st_size == report.size
+    assert read_design(path).info.format == "JEF"
+    assert [p.name for p in tmp_path.iterdir() if p.is_file()] == ["design.JEF"]
+
+
+def test_failed_write_keeps_the_old_file(tmp_path):
+    path = tmp_path / "old.jef"
+    path.write_bytes(b"precious")
+    with pytest.raises(FormatError):
+        write_design(StitchPlan(), path)
+    assert path.read_bytes() == b"precious"
+
+
+@pytest.mark.parametrize("name", ["a.pes", "a", "a.jef.txt"])
+def test_unknown_extension(name):
+    with pytest.raises(FormatError):
+        format_for_path(name)
+
+
+def test_damaged_files_raise_a_clear_error(sample_plan, rng):
+    for file_format in FORMATS:
+        data, _ = encode_design(sample_plan, file_format, WriteOptions())
+        for broken in (b"", b"x" * 40, bytes(600), data[:100]):
+            with pytest.raises(FormatError):
+                file_format.decode(broken, "")
+        for _ in range(200):  # random damage must never crash with another error
+            mutated = bytearray(data[: int(rng.integers(120, len(data)))])
+            for position in rng.integers(0, len(mutated), 5):
+                mutated[position] = int(rng.integers(0, 256))
+            with contextlib.suppress(FormatError):
+                file_format.decode(bytes(mutated), "")
+
+
+def test_jef_with_too_few_colours_still_opens(sample_plan):
+    data = bytearray(encode_design(sample_plan, JEF, WriteOptions())[0])
+    struct.pack_into("<I", data, 24, 1)
+    plan = JEF.decode(bytes(data), "").plan
+    assert len(plan.colour_blocks) >= 2
+    assert len(plan.flat) == len(sample_plan.flat)
+
+
+def test_ascii_name():
+    assert ascii_name("T\u00fcr & Gr\u00f6\u00dfe", 16) == "Tuer _ Groesse"
+    assert ascii_name("0123456789abcdefXYZ", 16) == "0123456789abcdef"
