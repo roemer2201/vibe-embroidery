@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -27,10 +28,10 @@ class Thread:
 
     @staticmethod
     def from_hex(value: str, name: str = "", code: str = "", brand: str = "") -> Thread:
-        text = value.lstrip("#")
+        text = value.removeprefix("#")
         if len(text) == 3:
             text = "".join(c * 2 for c in text)
-        if len(text) != 6:
+        if not re.fullmatch("[0-9a-fA-F]{6}", text):
             raise ValueError(f"not a colour: {value!r}")
         rgb = (int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16))
         return Thread(rgb, name, code, brand)

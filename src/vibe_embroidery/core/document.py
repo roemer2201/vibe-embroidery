@@ -146,7 +146,7 @@ class Document:
             if element.id not in wanted:
                 continue
             group = ""
-            if element.group:
+            if element.group and element.group in self.groups:
                 if element.group not in group_ids:
                     group_ids[element.group] = new_id()
                     original = self.groups[element.group]
@@ -167,7 +167,7 @@ class Document:
         """
         # Copies get new ids, so the same design can be added several times.
         copied, ids = other.duplicate([e.id for e in other.elements], IDENTITY)
-        added = [e for e in copied.elements if e.id in set(ids)]
+        added = copied.elements[len(other.elements) :]
         used = {e.group for e in added}
         groups = {k: g for k, g in copied.groups.items() if k in used}
         return (

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 from collections.abc import Callable, Sequence
@@ -34,6 +35,7 @@ from vibe_embroidery.imaging.lineart import (
     trace_lines,
 )
 from vibe_embroidery.imaging.loader import crop_margins, load_picture
+from vibe_embroidery.imaging.segment import MAX_COLOURS
 from vibe_embroidery.lettering.fonts import bundled_fonts, system_fonts
 from vibe_embroidery.lettering.frames import FrameShape
 from vibe_embroidery.lettering.monogram import (
@@ -317,6 +319,20 @@ def _list(options: argparse.Namespace) -> int:
 # Arguments ---------------------------------------------------------------------
 
 
+def _finite(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError("expected a finite number")
+    return value
+
+
+def _positive(text: str) -> float:
+    value = _finite(text)
+    if value <= 0:
+        raise argparse.ArgumentTypeError("expected a positive number")
+    return value
+
+
 def _thread(text: str) -> Thread:
     """A thread from its number in the Janome chart or from a colour like #aa3300."""
     for thread in janome_chart():
@@ -393,7 +409,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     group = output.add_argument_group("options for pictures")
     group.add_argument(
-        "--scale", type=float, default=12.0, metavar="N",
+        "--scale", type=_positive, default=12.0, metavar="N",
         help="pixels per millimetre (default: 12)",
     )  # fmt: skip
     group.add_argument("--transparent", action="store_true", help="without fabric background")
@@ -433,13 +449,18 @@ def _parser() -> argparse.ArgumentParser:
     picture.add_argument("input", type=Path)
     picture.add_argument("output", nargs="+", type=Path)
     picture.add_argument(
-        "--width", type=float, default=100.0, metavar="MM", help="width in mm (default: 100)"
+        "--width", type=_positive, default=100.0, metavar="MM", help="width in mm (default: 100)"
     )
     picture.add_argument(
-        "--colours", type=int, default=0, metavar="N", help="number of colours (default: automatic)"
+        "--colours",
+        type=int,
+        default=0,
+        choices=range(MAX_COLOURS + 1),
+        metavar="N",
+        help=f"number of colours, up to {MAX_COLOURS} (default: automatic)",
     )
     picture.add_argument(
-        "--min-area", type=float, default=1.5, metavar="MM2",
+        "--min-area", type=_finite, default=1.5, metavar="MM2",
         help="ignore smaller areas (default: 1.5)",
     )  # fmt: skip
     picture.add_argument("--applique", action="store_true", help="large areas from fabric")
@@ -457,10 +478,10 @@ def _parser() -> argparse.ArgumentParser:
     _add_choice(monogram, "--layout", Layout, Layout.LINE, "arrangement")
     monogram.add_argument("--font", default="", metavar="NAME", help="see: list fonts")
     monogram.add_argument(
-        "--size", type=float, default=50.0, metavar="MM", help="height in mm (default: 50)"
+        "--size", type=_positive, default=50.0, metavar="MM", help="height in mm (default: 50)"
     )
     monogram.add_argument(
-        "--spacing", type=float, default=0.0, metavar="PERCENT", help="additional letter spacing"
+        "--spacing", type=_finite, default=0.0, metavar="PERCENT", help="additional letter spacing"
     )
     _add_choice(monogram, "--style", LetterStyle, LetterStyle.AUTO, "stitches of the letters")
     monogram.add_argument(

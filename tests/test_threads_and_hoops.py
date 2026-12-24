@@ -77,6 +77,8 @@ def test_hoop_lookup():
     assert get_hoop("does not exist").id == "SQ20b"
     assert get_hoop(custom_hoop(123, 45).id).width == 123
     assert get_hoop("custom:broken").id == "SQ20b"
+    assert get_hoop("custom:nanx100").id == "SQ20b"
+    assert get_hoop("custom:100x-2").id == "SQ20b"
     assert len({h.id for h in HOOPS}) == len(HOOPS)
 
 

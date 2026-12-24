@@ -18,7 +18,13 @@ from vibe_embroidery.core.elements import (
     scaling,
     translation,
 )
-from vibe_embroidery.core.project_io import ProjectError, load_project, save_project
+from vibe_embroidery.core.project_io import (
+    ProjectError,
+    document_from_dict,
+    document_to_dict,
+    load_project,
+    save_project,
+)
 from vibe_embroidery.core.threads import janome_chart
 
 CHART = janome_chart()
@@ -82,6 +88,13 @@ def test_duplicate_creates_an_independent_group(document):
     assert set(new_ids).isdisjoint(ids(document))
 
 
+def test_merge_keeps_stitches_even_if_group_metadata_is_missing(document):
+    combined, added = Document().merged(document)
+    assert ids(combined) == added
+    assert len(added) == len(document.elements)
+    assert all(not e.group or e.group in combined.groups for e in combined.elements)
+
+
 def test_move_in_order(document):
     a, b, c = ids(document)[:3]
     assert ids(document.move_in_order([a], 1))[:3] == [b, a, c]
@@ -127,6 +140,27 @@ def test_damaged_projects_raise_a_clear_error(tmp_path, content):
     path.write_bytes(content)
     with pytest.raises(ProjectError):
         load_project(path)
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda d: d.update(version=None),
+        lambda d: d.update(version="abc"),
+        lambda d: d["groups"][0].update(matrix=[[1, 0, 0]]),
+        lambda d: d["groups"][0].update(recipe="wrong"),
+        lambda d: d["elements"].append(d["elements"][0]),
+        lambda d: d["elements"][0]["settings"].update(row_spacing=0),
+        lambda d: d["elements"][0].update(patch="wrong"),
+        lambda d: d["elements"][1]["geometry"].update(coordinates=[[1, 1]]),
+        lambda d: d["elements"][2]["runs"][0].update(points=[1, float("nan")]),
+    ],
+)
+def test_invalid_project_data_is_rejected_before_editing(document, damage):
+    data = document_to_dict(document)
+    damage(data)
+    with pytest.raises(ProjectError, match="damaged project file"):
+        document_from_dict(data)
 
 
 def test_config_round_trip(tmp_path):

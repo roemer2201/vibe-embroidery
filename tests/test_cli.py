@@ -150,3 +150,14 @@ def test_wrong_arguments(capsys):
     with pytest.raises(SystemExit) as stopped:
         main(["--version"])
     assert stopped.value.code == 0
+
+
+@pytest.mark.parametrize(
+    ("flag", "value"),
+    [("--width", "0"), ("--width", "-1"), ("--scale", "nan"), ("--colours", "-1")],
+)
+def test_invalid_picture_options_are_rejected_before_loading(flag, value, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        main(["picture", "missing.png", "out.jef", flag, value])
+    assert stopped.value.code == 2
+    assert flag in capsys.readouterr().err

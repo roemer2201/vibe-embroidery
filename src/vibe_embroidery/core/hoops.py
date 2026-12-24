@@ -3,11 +3,12 @@
 JEF files name the intended hoop by a number. Janome never published the list.
 Only the codes 0 to 4 are known from reverse engineering, see docs/PLANUNG.md.
 Hoops without a documented code have ``jef_code = None``; the user can teach the
-application the missing codes from existing files (see core/settings.py).
+application the missing codes from existing files (see core/config.py).
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -64,6 +65,8 @@ def get_hoop(hoop_id: str) -> Hoop:
         try:
             width, height = (float(v) for v in hoop_id[len(_CUSTOM_PREFIX) :].split("x"))
         except ValueError:
+            return get_hoop(DEFAULT_HOOP_ID)
+        if not all(math.isfinite(v) and v > 0 for v in (width, height)):
             return get_hoop(DEFAULT_HOOP_ID)
         return custom_hoop(width, height)
     for hoop in HOOPS:
