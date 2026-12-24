@@ -31,6 +31,8 @@ def texts():
     """All texts that can reach the user, with the place where they were found."""
     found = {}
     for path in sorted(SOURCE.rglob("*.py")):
+        if path.name == "cli.py":
+            continue  # the command line speaks English only
         for node in ast.walk(ast.parse(path.read_text(encoding="ascii"))):
             if not isinstance(node, ast.Call) or not node.args:
                 continue

@@ -1,0 +1,140 @@
+"""Command line interface."""
+
+import json
+import re
+
+import pytest
+from PIL import Image, ImageDraw
+
+from vibe_embroidery.cli import main
+from vibe_embroidery.core.config import Config
+from vibe_embroidery.core.project_io import load_project
+from vibe_embroidery.formats import read_design
+from vibe_embroidery.lettering.monogram import spec_from_recipe
+
+
+@pytest.fixture
+def picture(tmp_path):
+    image = Image.new("RGB", (400, 400), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((50, 50, 350, 350), fill=(200, 20, 30))
+    image.save(tmp_path / "square.png")
+    return tmp_path / "square.png"
+
+
+def test_monogram_in_all_formats(tmp_path, capsys):
+    names = ("m.jef", "m.dst", "m.vemb", "m.png", "m.pdf")
+    arguments = ["monogram", "ABC", *(str(tmp_path / n) for n in names)]
+    arguments += ["--layout", "classic", "--font", "montserrat bold", "--size", "40"]
+    arguments += ["--thread", "225", "--thread", "#112233", "--frame", "double-circle"]
+    assert main(arguments) == 0
+    assert "checked by reading back" in capsys.readouterr().out
+    assert read_design(tmp_path / "m.jef").plan.stats.colour_changes >= 1
+    project = load_project(tmp_path / "m.vemb")
+    (group,) = project.groups.values()
+    spec = spec_from_recipe(group.recipe)
+    assert (spec.text, spec.font) == ("ABC", "Montserrat|Bold")
+    assert spec.threads[1].hex == "#112233"
+    with Image.open(tmp_path / "m.png") as image:
+        assert image.width > 500
+    assert (tmp_path / "m.pdf").read_bytes().startswith(b"%PDF")
+
+
+def test_picture_as_applique(tmp_path, picture, capsys):
+    outputs = [tmp_path / "p.jef", tmp_path / "p.svg"]
+    command = ["picture", str(picture), *map(str, outputs), "--width", "80", "--applique"]
+    assert main(command) == 0
+    plan = read_design(outputs[0]).plan
+    assert len(plan.colour_blocks) == 3
+    assert plan.bounds.width == pytest.approx(83.5, abs=1.5)  # including the border
+    drawing = outputs[1].read_text(encoding="utf-8")
+    width = float(re.search(r"\((\d+) x \d+ mm\)", drawing).group(1))
+    assert width == pytest.approx(80, abs=1.1)
+    assert "single colour" in capsys.readouterr().err
+
+
+def test_line_drawing(tmp_path, capsys):
+    image = Image.new("L", (400, 400), 255)
+    ImageDraw.Draw(image).ellipse((40, 40, 360, 360), outline=0, width=4)
+    image.save(tmp_path / "ring.png")
+    command = ["picture", str(tmp_path / "ring.png"), str(tmp_path / "ring.dst"), "--lines"]
+    assert main(command) == 0
+    assert read_design(tmp_path / "ring.dst").plan.stats.bounds.width == pytest.approx(100, abs=2)
+
+
+def test_info(tmp_path, capsys):
+    path = tmp_path / "x.jef"
+    main(["monogram", "Hi", str(path)])
+    capsys.readouterr()
+    assert main(["info", str(path)]) == 0
+    text = capsys.readouterr().out
+    assert "stitches" in text
+    assert "hoop code" in text
+    assert main(["info", "--json", str(path)]) == 0
+    (data,) = json.loads(capsys.readouterr().out)
+    assert data["format"] == "JEF"
+    assert sum(c["stitches"] for c in data["colours"]) == data["stitches"]
+
+
+def test_check_reports_errors_by_exit_status(tmp_path, capsys):
+    path = tmp_path / "x.vemb"
+    main(["monogram", "Wi", str(path), "--size", "40"])
+    assert main(["check", str(path)]) == 0
+    capsys.readouterr()
+    assert main(["check", str(path), "--hoop", "RE10b"]) == 1
+    assert "does not fit" in capsys.readouterr().out
+
+
+def test_convert_keeps_the_design(tmp_path, capsys):
+    main(["monogram", "Hi", str(tmp_path / "a.jef")])
+    copies = [str(tmp_path / "b.dst"), str(tmp_path / "c.jef")]
+    assert main(["convert", str(tmp_path / "a.jef"), *copies, "--no-trims"]) == 0
+    plans = [read_design(tmp_path / n).plan for n in ("a.jef", "b.dst", "c.jef")]
+    assert len({len(plan.flat) for plan in plans}) == 1
+    # Readers and machines treat long jumps as cuts, so only the bytes show the difference.
+    cut = b"\x80\x02\x00\x00" * 3
+    assert cut in (tmp_path / "a.jef").read_bytes()
+    assert cut not in (tmp_path / "c.jef").read_bytes()
+
+
+def test_undocumented_hoop_gives_a_warning(tmp_path, capsys):
+    command = ["monogram", "I", str(tmp_path / "i.jef"), "--size", "260", "--hoop", "RE28b"]
+    assert main(command) == 0
+    assert "no JEF code is known" in capsys.readouterr().err
+    config = Config(hoop_codes={"RE28b": 77})
+    config.save()
+    assert main(command) == 0
+    assert "no JEF code" not in capsys.readouterr().err
+    assert read_design(tmp_path / "i.jef").info.hoop_code == 77
+
+
+@pytest.mark.parametrize("what", ["hoops", "fabrics", "threads", "fonts"])
+def test_lists(what, capsys):
+    assert main(["list", what]) == 0
+    assert len(capsys.readouterr().out.splitlines()) >= 7
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        (["info", "missing.jef"], "missing.jef"),
+        (["monogram", "AB", "x.jef", "--layout", "round"], "three letters"),
+        (["monogram", "AB", "x.xyz"], "unsupported output type"),
+        (["monogram", "AB", "x.svg"], "no appliques"),
+        (["monogram", "AB", "x.jef", "--font", "nonsense"], "unknown font"),
+    ],
+)
+def test_errors_are_readable(arguments, message, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(arguments) == 1
+    assert message in capsys.readouterr().err
+
+
+def test_wrong_arguments(capsys):
+    with pytest.raises(SystemExit) as stopped:
+        main(["monogram", "AB", "x.jef", "--thread", "purple"])
+    assert stopped.value.code == 2
+    assert "Janome thread number" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as stopped:
+        main(["--version"])
+    assert stopped.value.code == 0

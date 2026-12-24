@@ -126,6 +126,11 @@ class Canvas(QWidget):
     def stop(self) -> None:
         self._painter.stop()
 
+    @property
+    def busy(self) -> bool:
+        """True while the picture on the screen is not up to date."""
+        return self._session.busy or self._painter.busy or self._refresh_timer.isActive()
+
     # Options -----------------------------------------------------------------
 
     @property
@@ -425,12 +430,7 @@ class Canvas(QWidget):
             return
         if selected:
             if len(selected) <= _OUTLINED:
-                painter.setPen(QPen(accent, 1.2))
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                view = self._transform(IDENTITY)
-                for element in selected:
-                    if isinstance(element, ShapeElement):
-                        painter.drawPath(view.map(self._path(element)))
+                self._paint_outlines(painter, selected, accent)
             self._paint_box(painter, IDENTITY, accent, handles=True)
         if drag is not None and drag.kind == "band" and drag.started:
             fill = QColor(accent)
@@ -438,6 +438,17 @@ class Canvas(QWidget):
             painter.setPen(QPen(accent, 1.0))
             painter.setBrush(fill)
             painter.drawRect(QRectF(drag.start, drag.current).normalized())
+
+    def _paint_outlines(self, painter: QPainter, selected: list[Element], accent: QColor) -> None:
+        """Mark single parts. A complete group needs no more than its box."""
+        chosen = {e.id for e in selected}
+        painter.setPen(QPen(accent, 1.2))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        view = self._transform(IDENTITY)
+        for element in selected:
+            family = self._family(element)
+            if isinstance(element, ShapeElement) and (len(family) == 1 or family - chosen):
+                painter.drawPath(view.map(self._path(element)))
 
     def _paint_box(
         self, painter: QPainter, matrix: np.ndarray, accent: QColor, handles: bool

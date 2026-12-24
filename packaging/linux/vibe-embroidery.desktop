@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Vibe Embroidery
+GenericName=Embroidery Software
+GenericName[de]=Sticksoftware
+Comment=Create embroidery files from pictures and monograms
+Comment[de]=Stickdateien aus Bildern und Monogrammen erstellen
+Exec=vibe-embroidery %f
+Icon=vibe-embroidery
+Terminal=false
+Categories=Graphics;VectorGraphics;
+Keywords=embroidery;monogram;applique;janome;jef;dst;
+Keywords[de]=sticken;stickmaschine;stickdatei;monogramm;applikation;janome;jef;dst;
+MimeType=application/x-vibe-embroidery;application/x-embroidery-jef;application/x-embroidery-dst;
+StartupWMClass=vibe-embroidery

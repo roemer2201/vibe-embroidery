@@ -104,6 +104,12 @@ class PropertiesPanel(QScrollArea):
             self.design.refresh()
             self._pages.setCurrentWidget(self.design)
         self._pages.updateGeometry()
+        self._adapt()
+
+    def _adapt(self) -> None:
+        """Never let the content be cut off at the right side."""
+        widest = max(page.minimumSizeHint().width() for page in (self.design, self.selection))
+        self.setMinimumWidth(widest + self.verticalScrollBar().sizeHint().width() + 4)
 
 
 class DesignPage(QWidget):

@@ -21,3 +21,5 @@ dist/
 .idea/
 .vscode/
 *.swp
+
+packaging/out/

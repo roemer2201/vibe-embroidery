@@ -10,8 +10,7 @@ import json
 from functools import lru_cache
 from importlib import resources
 
-from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QCoreApplication, QLibraryInfo, QLocale, QTranslator
 
 from vibe_embroidery.core.errors import AppError
 
@@ -35,7 +34,7 @@ def system_language() -> str:
     return code if code in LANGUAGES else "en"
 
 
-def install(application: QApplication, language: str) -> None:
+def install(application: QCoreApplication, language: str) -> None:
     """Switch the language. An empty string follows the system."""
     global _catalogue, _language  # noqa: PLW0603
     _language = language if language in LANGUAGES else system_language()

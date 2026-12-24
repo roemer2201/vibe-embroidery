@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from importlib import resources
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPalette, QPixmap
@@ -141,6 +142,22 @@ def icon(name: str, colour: str | None = None) -> QIcon:
     painter.end()
     disabled.setDevicePixelRatio(2.0)
     result.addPixmap(disabled, QIcon.Mode.Disabled)
+    return result
+
+
+def app_icon() -> QIcon:
+    """The icon of the application."""
+    data = (resources.files("vibe_embroidery.ui") / "data" / "icon.svg").read_bytes()
+    renderer = QSvgRenderer(QByteArray(data))
+    result = QIcon()
+    for size in (16, 24, 32, 48, 64, 128, 256):
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        renderer.render(painter, QRectF(0, 0, size, size))
+        painter.end()
+        result.addPixmap(pixmap)
     return result
 
 

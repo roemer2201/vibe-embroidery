@@ -192,6 +192,12 @@ class Millimetres(QDoubleSpinBox):
         self.setValue(value)
         self.setKeyboardTracking(False)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+
+    def minimumSizeHint(self) -> QSize:
+        """Narrow panels may squeeze the field as long as a usual number is readable."""
+        text = self.fontMetrics().horizontalAdvance(f"-00.0{self.suffix()}")
+        return QSize(text + 42, super().minimumSizeHint().height())
 
     def wheelEvent(self, event: object) -> None:
         event.ignore()  # type: ignore[attr-defined]

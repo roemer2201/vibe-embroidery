@@ -43,6 +43,7 @@ Repository = "https://github.com/roemer2201/vibe-embroidery"
 dev = [
     "pytest>=8.3",
     "pytest-qt>=4.4",
+    "pytest-xdist>=3.6",
     "pytest-cov>=5.0",
     "ruff>=0.8",
     "mypy>=1.13",

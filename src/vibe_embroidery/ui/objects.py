@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 
 from PySide6.QtCore import QItemSelectionModel, QSize, Qt
-from PySide6.QtGui import QAction, QDropEvent, QKeyEvent
+from PySide6.QtGui import QAction, QDropEvent, QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -51,7 +51,7 @@ class ObjectList(QTreeWidget):
         header = self.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(_NAME, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(_TYPE, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(_TYPE, QHeaderView.ResizeMode.Fixed)
         header.setSectionResizeMode(_EYE, QHeaderView.ResizeMode.Fixed)
         header.resizeSection(_EYE, 30)
         self.itemClicked.connect(self._clicked)
@@ -79,6 +79,7 @@ class ObjectList(QTreeWidget):
             for element in members:
                 self._row(parent, element)
         self.verticalScrollBar().setValue(scroll)
+        self._share_width()
         self._updating = False
         self._show_selection()
         self._show_counts()
@@ -104,10 +105,20 @@ class ObjectList(QTreeWidget):
         item.setText(_NAME, tr(element.name) if element.name else tr("Unnamed"))
         item.setIcon(_NAME, swatch(element.thread.hex))
         item.setText(_TYPE, type_name(element))
+        item.setToolTip(_TYPE, type_name(element))
         item.setIcon(_EYE, icon("eye" if element.visible else "eye_off"))
         item.setData(_NAME, _IDS, [element.id])
         flags = item.flags() | Qt.ItemFlag.ItemIsEditable
         item.setFlags(flags & ~Qt.ItemFlag.ItemIsDropEnabled)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        self._share_width()
+        super().resizeEvent(event)
+
+    def _share_width(self) -> None:
+        """The stitch type gets the space it needs, but never more than the name."""
+        needed = self.sizeHintForColumn(_TYPE) + 6
+        self.header().resizeSection(_TYPE, min(needed, int(0.4 * self.viewport().width())))
 
     def _items(self) -> Iterator[QTreeWidgetItem]:
         iterator = QTreeWidgetItemIterator(self)

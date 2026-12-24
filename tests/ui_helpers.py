@@ -17,9 +17,4 @@ def square(x=0.0, y=0.0, size=20.0, thread=RED, kind=StitchType.FILL, name="squa
 
 def settle(qtbot, window, timeout=20000):
     """Wait until stitches and drawing are up to date."""
-
-    def idle():
-        canvas = window.canvas
-        return not (window.session.busy or canvas._painter.busy or canvas._refresh_timer.isActive())
-
-    qtbot.waitUntil(idle, timeout=timeout)
+    qtbot.waitUntil(lambda: not window.canvas.busy, timeout=timeout)
