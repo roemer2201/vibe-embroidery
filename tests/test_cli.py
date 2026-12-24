@@ -101,10 +101,14 @@ def test_check_reports_errors_by_exit_status(tmp_path, capsys):
 def test_off_centre_machine_file_is_checked_at_its_actual_position(sample_plan, tmp_path, capsys):
     source, target = tmp_path / "off.dst", tmp_path / "off.jef"
     write_design(sample_plan.moved(60, 0), source, WriteOptions(centre=False))
-    assert main(["check", str(source), "--hoop", "RE20b"]) == 1
-    assert "current position" in capsys.readouterr().out
+    # DST does not know the middle of the hoop, so this is only a hint.
+    assert main(["check", str(source), "--hoop", "RE20b"]) == 0
+    assert "warning: The file does not start in the middle" in capsys.readouterr().out
     assert main(["convert", str(source), str(target), "--no-centre"]) == 0
     assert read_design(target).info.hoop_code == 4
+    capsys.readouterr()
+    assert main(["check", str(target), "--hoop", "RE20b"]) == 1
+    assert "current position" in capsys.readouterr().out
     assert main(["convert", str(source), str(target), "--hoop", "RE20b"]) == 0
     assert main(["check", str(target), "--hoop", "RE20b"]) == 0
 

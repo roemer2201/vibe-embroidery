@@ -13,6 +13,7 @@
   "damaged JEF file: {error}": "beschädigte JEF-Datei: {error}",
   "invalid JEF hoop code: {code}": "ungültiger JEF-Rahmencode: {code}",
   "At its current position the design extends outside the hoop {hoop}.": "An seiner aktuellen Position ragt das Motiv über den Rahmen {hoop} hinaus.",
+  "The file does not start in the middle of the design. If the machine puts the start into the middle of the hoop, the design extends outside the hoop {hoop}.": "Die Datei beginnt nicht in der Mitte des Motivs. Legt die Maschine den Startpunkt in die Mitte des Rahmens, ragt das Motiv über den Rahmen {hoop} hinaus.",
   "unsupported file type: {extension}": "nicht unterstützter Dateityp: {extension}",
   "the file contains no stitches": "die Datei enthält keine Stiche",
   "the design contains no stitches": "das Motiv enthält keine Stiche",

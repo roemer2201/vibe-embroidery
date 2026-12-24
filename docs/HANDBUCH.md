@@ -221,8 +221,9 @@ noch nicht. Erscheint ein Motiv dafür nicht in der Liste, hilft derselbe Weg: E
 | `list` | Rahmen, Stoffe, Garne oder Schriften auflisten |
 
 Beim Export zentriert die Anwendung das Motiv. Mit `--no-centre` bleibt die Position erhalten.
-`check` prüft die tatsächliche Lage der Stiche in einer JEF- oder DST-Datei. Um etwa eine Datei
-für den RE20b zu prüfen, verwende `vibe-embroidery-cli check motiv.jef --hoop RE20b`.
+`check` prüft bei JEF-Dateien auch, ob das Motiv an seiner Position in den Rahmen passt. DST-Dateien enthalten
+keine Rahmenmitte. Dort erscheint nur ein Hinweis, wenn die Datei nicht in der Mitte des Motivs beginnt.
+Um etwa eine Datei für den RE20b zu prüfen, verwende `vibe-embroidery-cli check motiv.jef --hoop RE20b`.
 
 Die Endung der Ausgabedatei bestimmt, was entsteht. Mehrere Ausgaben auf einmal sind möglich:
 

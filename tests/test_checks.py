@@ -57,7 +57,8 @@ def test_stitch_lengths():
 
 def test_piled_up_layers_are_reported():
     layers = [shape(box(0, 0, 20, 20)) for _ in range(5)]
-    assert "dense" not in codes(Document().add(layers[:2]))
+    # Three layers are common in designs that are sold for these machines.
+    assert "dense" not in codes(Document().add(layers[:3]))
     assert "dense" in codes(Document().add(layers))
 
 

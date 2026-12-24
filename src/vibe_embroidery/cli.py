@@ -70,7 +70,8 @@ def _load(path: Path, *, centre: bool = False) -> tuple[Document, StitchPlan]:
         return document, Planner().plan(document)
     plan = read_design(path).plan
     document = document_from_plan(plan, path.stem)
-    hoop = smallest_hoop(*plan.bounds.required_field(centre))
+    fields = plan.bounds.required_field(centre), plan.bounds.required_field(centre=True)
+    hoop = smallest_hoop(*fields[0]) or smallest_hoop(*fields[1])
     return replace(document, hoop_id=hoop.id if hoop else DEFAULT_HOOP_ID), plan
 
 
@@ -244,8 +245,9 @@ def _check(options: argparse.Namespace) -> int:
         document, plan = _load(path)
         if options.hoop:
             document = replace(document, hoop_id=options.hoop)
-        # A machine file already contains the final stitch positions.
-        issues = check_plan(plan, document, centre=path.suffix.lower() == EXTENSION)
+        # JEF files count from the middle of the hoop, DST files from an arbitrary start.
+        centre = {EXTENSION: True, ".dst": None}.get(path.suffix.lower(), False)
+        issues = check_plan(plan, document, centre=centre)
         print(f"{path}: {'no problems found' if not issues else f'{len(issues)} remarks'}")
         for issue in issues:
             print(f"  {issue.severity.value}: {issue.message}")
