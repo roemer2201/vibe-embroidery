@@ -30,6 +30,7 @@ from vibe_embroidery.core.elements import (
     StitchSettings,
     StitchType,
     new_id,
+    valid_outline,
 )
 from vibe_embroidery.core.errors import AppError
 from vibe_embroidery.core.fabrics import DEFAULT_FABRIC_ID
@@ -178,7 +179,8 @@ def _element_from_dict(data: Mapping[str, Any]) -> Element:
         if not np.isfinite(shapely.get_coordinates(geometry)).all():
             raise ValueError("invalid geometry coordinates")
         return ShapeElement(
-            geometry=geometry,
+            # Early versions rounded outlines when saving, which could make edges cross.
+            geometry=valid_outline(geometry),
             settings=settings_from_dict(data["settings"]),
             patch=Thread.from_hex(data.get("patch", "#d9c7a8")).hex,
             **common,

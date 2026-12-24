@@ -4,7 +4,7 @@ import json
 
 import numpy as np
 import pytest
-from shapely.geometry import LineString, box
+from shapely.geometry import LineString, Polygon, box
 
 from vibe_embroidery.core.config import Config
 from vibe_embroidery.core.document import Document, Group, document_from_plan
@@ -26,6 +26,7 @@ from vibe_embroidery.core.project_io import (
     save_project,
 )
 from vibe_embroidery.core.threads import janome_chart
+from vibe_embroidery.digitize.planner import Planner
 
 CHART = janome_chart()
 
@@ -65,6 +66,23 @@ def test_fill_angle_follows_mirroring(document):
     tilted = document.transform([element.id], rotation(-30))
     mirrored = tilted.transform([element.id], scaling(-1, 1))
     assert mirrored.elements[0].settings.fill_angle == pytest.approx(150.0)
+
+
+def touching_outline(gap=0.0):
+    """An area whose hole touches the edge in one point, as it is common in pictures."""
+    shell = [(0, 0), (30, 0), (30, 20), (0, 20)]
+    return Polygon(shell, [[(11.1, gap), (14, 9), (8, 9)]])
+
+
+def test_turned_and_resized_pictures_can_still_be_sewn():
+    element = ShapeElement(touching_outline(), CHART[0])
+    for change in [rotation(a) for a in range(5, 90, 7)] + [scaling(1.1, 0.9)]:
+        changed = element.transformed(change)
+        assert changed.geometry.is_valid
+        assert changed.is_area
+        growth = abs(np.linalg.det(change[:, :2]))
+        assert changed.geometry.area == pytest.approx(element.geometry.area * growth)
+        assert len(Planner().plan(Document().add([changed])).flat) > 300
 
 
 def test_group_remembers_its_transformation(document):
@@ -164,6 +182,16 @@ def test_invalid_project_data_is_rejected_before_editing(document, damage):
     damage(data)
     with pytest.raises(ProjectError, match="damaged project file"):
         document_from_dict(data)
+
+
+@pytest.mark.parametrize("gap", [-1e-5, 0.0, 1e-5])
+def test_rounded_outlines_of_early_projects_are_repaired(gap):
+    data = document_to_dict(Document().add([ShapeElement(touching_outline(gap), CHART[0])]))
+    document = document_from_dict(json.loads(json.dumps(data)))
+    assert document.elements[0].is_area
+    assert document.elements[0].geometry.is_valid
+    assert document.elements[0].geometry.area == pytest.approx(573, abs=0.01)
+    assert len(Planner().plan(document).flat) > 300
 
 
 def test_config_round_trip(tmp_path):

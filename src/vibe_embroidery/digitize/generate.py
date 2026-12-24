@@ -11,7 +11,12 @@ import shapely
 from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
 
-from vibe_embroidery.core.elements import ShapeElement, StitchSettings, StitchType
+from vibe_embroidery.core.elements import (
+    ShapeElement,
+    StitchSettings,
+    StitchType,
+    valid_outline,
+)
 from vibe_embroidery.core.fabrics import Fabric
 from vibe_embroidery.core.stitchplan import Role
 from vibe_embroidery.digitize import applique
@@ -73,9 +78,8 @@ def generate(
     applique what will cover its edges later.
     """
     settings = element.settings
-    if not element.geometry.is_valid:
-        # Damaged outlines, e.g. from a project file, must not stop the whole design.
-        element = replace(element, geometry=shapely.make_valid(element.geometry))
+    # Damaged outlines must not stop the whole design.
+    element = replace(element, geometry=valid_outline(element.geometry))
     if element.geometry.is_empty:
         return ()
     if element.is_applique:

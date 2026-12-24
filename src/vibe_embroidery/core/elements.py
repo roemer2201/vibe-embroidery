@@ -12,6 +12,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 
 import numpy as np
+import shapely
 from shapely import affinity
 from shapely.geometry.base import BaseGeometry
 
@@ -72,6 +73,18 @@ class StitchSettings:
     underlay: int | None = None  # 0 = none .. 3 = heavy
 
 
+def valid_outline(geometry: BaseGeometry) -> BaseGeometry:
+    """Repair an area whose edges cross by a hair.
+
+    Pictures consist of areas that touch each other. Rounding the corners, which every
+    rotation does, can make such edges cross, and then no stitches can be calculated.
+    """
+    if geometry.geom_type not in ("Polygon", "MultiPolygon") or geometry.is_valid:
+        return geometry
+    # The default method returns a mixture of areas and lines, which is no area any more.
+    return shapely.make_valid(geometry, method="structure", keep_collapsed=False)
+
+
 @dataclass(frozen=True, eq=False)
 class ShapeElement:
     """An area or a set of lines that is digitized with the given settings."""
@@ -102,7 +115,7 @@ class ShapeElement:
     def transformed(self, matrix: np.ndarray) -> ShapeElement:
         """Apply a 2x3 affine matrix. Stitch density stays the same."""
         (a, b, tx), (c, d, ty) = matrix.tolist()
-        geometry = affinity.affine_transform(self.geometry, [a, b, c, d, tx, ty])
+        geometry = valid_outline(affinity.affine_transform(self.geometry, [a, b, c, d, tx, ty]))
         settings = self.settings
         if settings.fill_angle is not None:
             angle = math.radians(settings.fill_angle)
