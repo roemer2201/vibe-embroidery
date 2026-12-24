@@ -102,7 +102,6 @@ class Canvas(QWidget):
         self._fitted = True  # the view still shows the whole hoop
         self._options = RenderOptions()
         self._show_grid = True
-        self._show_hoop = True
         self._position: int | None = None  # simulation: number of stitches shown
         self._frame: _Frame | None = None
         self._drag: _Drag | None = None
@@ -143,10 +142,6 @@ class Canvas(QWidget):
 
     def set_grid(self, visible: bool) -> None:
         self._show_grid = visible
-        self.update()
-
-    def set_hoop(self, visible: bool) -> None:
-        self._show_hoop = visible
         self.update()
 
     def set_position(self, position: int | None) -> None:
@@ -337,12 +332,11 @@ class Canvas(QWidget):
         size = hoop.width * self._scale, hoop.height * self._scale
         field_rect = QRectF(corner.x(), corner.y(), *size)
         fabric = QColor(document.background)
-        if self._show_hoop:
-            frame_width = min(16.0, max(5.0, 7.0 * self._scale))
-            outer = field_rect.adjusted(-frame_width, -frame_width, frame_width, frame_width)
-            painter.setPen(QPen(QColor(120, 126, 136), 1.0))
-            painter.setBrush(QColor(206, 210, 217))
-            painter.drawRoundedRect(outer, 1.6 * frame_width, 1.6 * frame_width)
+        frame_width = min(16.0, max(5.0, 7.0 * self._scale))
+        outer = field_rect.adjusted(-frame_width, -frame_width, frame_width, frame_width)
+        painter.setPen(QPen(QColor(120, 126, 136), 1.0))
+        painter.setBrush(QColor(206, 210, 217))
+        painter.drawRoundedRect(outer, 1.6 * frame_width, 1.6 * frame_width)
         painter.setBrush(fabric)
         painter.setPen(QPen(QColor(140, 146, 156), 1.0))
         painter.drawRect(field_rect)

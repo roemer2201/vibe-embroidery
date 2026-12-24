@@ -52,16 +52,16 @@ class ThreadDialog(QDialog):
         self._list.setViewMode(QListWidget.ViewMode.IconMode)
         self._list.setResizeMode(QListWidget.ResizeMode.Adjust)
         self._list.setMovement(QListWidget.Movement.Static)
-        self._list.setUniformItemSizes(True)
-        self._list.setWordWrap(True)
+        self._list.setTextElideMode(Qt.TextElideMode.ElideNone)
         self._list.setIconSize(QSize(42, 30))
-        self._list.setGridSize(QSize(104, 74))
+        self._list.setGridSize(QSize(124, 80))
         self._list.itemDoubleClicked.connect(self.accept)
         self._list.currentItemChanged.connect(self._chosen)
         chart = janome_chart()
         extra = [t for t in _unique(used) if not any(t == c for c in chart)]
         for thread in (*extra, *chart):
-            item = QListWidgetItem(swatch(thread.hex, 30), thread_label(thread))
+            name = tr(thread.name) if thread.name else thread.hex
+            item = QListWidgetItem(swatch(thread.hex, 30), f"{name}\n{thread.code}")
             item.setData(Qt.ItemDataRole.UserRole, thread)
             item.setToolTip(f"{thread_label(thread)}\n{thread.hex}")
             self._list.addItem(item)
@@ -79,7 +79,7 @@ class ThreadDialog(QDialog):
         layout.addWidget(self._search)
         layout.addWidget(self._list)
         layout.addWidget(buttons)
-        self.resize(690, 560)
+        self.resize(690, 580)
 
     def _chosen(self, item: QListWidgetItem | None) -> None:
         if item is not None:

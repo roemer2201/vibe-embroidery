@@ -9,7 +9,6 @@ from __future__ import annotations
 import gzip
 import json
 import os
-import tempfile
 from collections.abc import Mapping
 from dataclasses import asdict
 from pathlib import Path
@@ -31,6 +30,7 @@ from vibe_embroidery.core.elements import (
 )
 from vibe_embroidery.core.errors import AppError
 from vibe_embroidery.core.fabrics import DEFAULT_FABRIC_ID
+from vibe_embroidery.core.files import write_atomically
 from vibe_embroidery.core.hoops import DEFAULT_HOOP_ID
 from vibe_embroidery.core.stitchplan import Lead, StitchRun
 from vibe_embroidery.core.threads import Thread
@@ -89,20 +89,8 @@ def document_from_dict(data: Mapping[str, Any]) -> Document:
 
 def save_project(document: Document, path: str | os.PathLike[str]) -> None:
     """Write a project file; an existing file is only replaced after success."""
-    target = Path(path)
     text = json.dumps(document_to_dict(document), separators=(",", ":"), ensure_ascii=True)
-    handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=".vemb-", suffix=".tmp")
-    try:
-        with os.fdopen(handle, "wb") as stream:
-            stream.write(gzip.compress(text.encode("ascii"), mtime=0))
-        if os.name == "posix":
-            umask = os.umask(0)
-            os.umask(umask)
-            os.chmod(temporary, 0o666 & ~umask)
-        os.replace(temporary, target)
-    except BaseException:
-        Path(temporary).unlink(missing_ok=True)
-        raise
+    write_atomically(path, gzip.compress(text.encode("ascii"), mtime=0))
 
 
 def load_project(path: str | os.PathLike[str]) -> Document:

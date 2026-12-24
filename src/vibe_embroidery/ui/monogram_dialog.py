@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import replace
 
-from PySide6.QtCore import QTimer
-from PySide6.QtGui import QFont, QFontDatabase
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -138,7 +138,11 @@ class MonogramDialog(QDialog):
         fonts: list[FontInfo] = list(bundled_fonts())
         if self.system.isChecked():
             known = {f.key for f in fonts}
-            fonts += [f for f in system_fonts() if f.key not in known]
+            QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                fonts += [f for f in system_fonts() if f.key not in known]
+            finally:
+                QGuiApplication.restoreOverrideCursor()
         self.font_choice.set_entries((f.key, f.label) for f in fonts)
         for row, info in enumerate(fonts):
             font = _qt_font(info)

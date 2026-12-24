@@ -190,6 +190,20 @@ def test_insert_combines_designs(window, qtbot, sample_plan, tmp_path):
     assert len(window.session.document.elements) == 4
 
 
+def test_inserted_projects_keep_their_groups(window, dialogs, tmp_path):
+    recipe = {"type": "monogram", "text": "A"}
+    window.add_elements([square()], "letters", "add", recipe)
+    window.add_elements([square(30)], "more", "add")
+    dialogs.save = tmp_path / "part.vemb"
+    window.save()
+    window.insert_file(tmp_path / "part.vemb")
+    document = window.session.document
+    assert [g.name for g in document.groups.values()] == ["letters", "more"] * 2
+    assert sum(g.recipe is not None for g in document.groups.values()) == 2
+    assert len({e.id for e in document.elements}) == 4
+    assert len(window.session.selection) == 2
+
+
 def test_dropped_files(window, qtbot, sample_plan, tmp_path):
     paths = []
     for name in ("a.jef", "b.dst"):

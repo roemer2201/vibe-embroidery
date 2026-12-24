@@ -1,0 +1,52 @@
+"""Safe writing of files."""
+
+import os
+
+import pytest
+
+from vibe_embroidery.core import files
+from vibe_embroidery.core.files import write_atomically
+
+
+def test_existing_files_are_replaced_completely(tmp_path):
+    path = tmp_path / "file"
+    path.write_bytes(b"something longer")
+    write_atomically(path, b"new")
+    assert path.read_bytes() == b"new"
+    assert os.listdir(tmp_path) == ["file"]
+
+
+def test_a_failure_leaves_the_old_file_alone(tmp_path, monkeypatch):
+    path = tmp_path / "file"
+    path.write_bytes(b"old")
+
+    def full(_):
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(files.os, "fsync", full)
+    with pytest.raises(OSError, match="no space"):
+        write_atomically(path, b"new")
+    assert path.read_bytes() == b"old"
+    assert os.listdir(tmp_path) == ["file"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="permissions exist only on Unix")
+def test_file_systems_without_permissions(tmp_path, monkeypatch):
+    """FAT may refuse to change permissions, which must not prevent saving."""
+
+    def refuse(*_):
+        raise PermissionError("operation not permitted")
+
+    monkeypatch.setattr(files.os, "chmod", refuse)
+    write_atomically(tmp_path / "file", b"data")
+    assert (tmp_path / "file").read_bytes() == b"data"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="permissions exist only on Unix")
+def test_files_have_ordinary_permissions(tmp_path):
+    before = os.umask(0o022)
+    try:
+        write_atomically(tmp_path / "file", b"data")
+    finally:
+        os.umask(before)
+    assert (tmp_path / "file").stat().st_mode & 0o777 == 0o644

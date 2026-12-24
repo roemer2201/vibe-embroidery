@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import os
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from vibe_embroidery.core.files import write_atomically
 from vibe_embroidery.core.hoops import HoopCodeChoice
 from vibe_embroidery.core.stitchplan import StitchPlan
 from vibe_embroidery.formats import dst, jef
@@ -73,19 +73,5 @@ def write_design(
     """Write a DST or JEF file. An existing file is only replaced after success."""
     target = Path(path)
     data, report = encode_design(plan, format_for_path(target), options or WriteOptions())
-    handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=".vemb-", suffix=".tmp")
-    try:
-        with os.fdopen(handle, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-        # mkstemp creates private files; give the result ordinary permissions.
-        if os.name == "posix":
-            umask = os.umask(0)
-            os.umask(umask)
-            os.chmod(temporary, 0o666 & ~umask)
-        os.replace(temporary, target)
-    except BaseException:
-        Path(temporary).unlink(missing_ok=True)
-        raise
+    write_atomically(target, data)
     return report

@@ -3,7 +3,8 @@
 Anwendung zum Anzeigen, Erstellen und Umwandeln von Stickdateien unter Windows und Linux,
 abgestimmt auf eine Janome Memory Craft 550E.
 
-Stand der Planung: 24.12.2026
+Stand der Planung und der Umsetzung: 24.12.2026. Alle sechs Phasen sind umgesetzt, der Test auf der echten
+Maschine steht noch aus (siehe [Offene Punkte](#9-offene-punkte)).
 
 ---
 
@@ -99,8 +100,9 @@ Die Anwendung rät deshalb nicht, sondern bietet drei Wege:
 | Geometrie | shapely (BSD) | Robuste Flächenoperationen |
 | Numerik | numpy, scipy (BSD) | Schnelle Bildverarbeitung, Voronoi-Diagramm für Mittelachsen |
 | Bilder | Pillow (MIT-CMU), QtSvg | PNG, JPG, BMP, GIF, WebP, TIFF und SVG |
-| Schriften | fontTools (MIT), uharfbuzz (Apache 2.0) | Umrisse und korrekte Buchstabenabstände |
-| Pakete | PyInstaller | Bündelt Python und Bibliotheken, kein installiertes Python nötig |
+| Schriften | uharfbuzz (Apache 2.0) | Umrisse und korrekte Buchstabenabstände. Das zuerst geplante fontTools war dadurch überflüssig |
+| Pakete | PyInstaller, debhelper | Bündelt Python und Bibliotheken, kein installiertes Python nötig. Das `.deb` überlässt Systembibliotheken Ubuntu |
+| Versionen | uv mit `uv.lock` | Jeder Bau verwendet genau dieselben Bibliotheken |
 
 Bewusst nicht dabei ist OpenCV: Alles Nötige deckt scipy ab, das ohnehin gebraucht wird.
 Ink/Stitch steht unter der GPL. Dessen Code wird nicht übernommen, nur die öffentliche Dokumentation
@@ -198,7 +200,8 @@ Statt eine Fläche auszusticken, wird ein Stück Stoff aufgenäht. Je Stofflage 
 - **Mehrere Lagen:** Gestickt wird von hinten nach vorn. Eine untere Lage reicht ein Stück unter die obere.
   Wo eine obere Lage die Kante verdeckt, entfällt nur die Abdecknaht der unteren. Platzierungs- und Heftlinie
   bleiben vollständig. So arbeiten auch kommerzielle Programme [A3]. Das wird bei jeder Änderung neu
-  berechnet, Lagen lassen sich also frei verschieben und umsortieren.
+  berechnet, Lagen lassen sich also frei verschieben und umsortieren. Liegen zwei Kanten so dicht beieinander,
+  dass die obere Abdecknaht beide verdeckt, entfällt die untere ebenfalls. Sonst würden sich die Säume stapeln.
 - **Aus Bildern:** Je Farbe wählbar, ob sie als Applikation, als Stickerei oder gar nicht umgesetzt wird.
   Große Flächen werden als Applikation vorgeschlagen, kleine Details als Stickerei darauf.
   Löcher, in denen eine obere Lage sitzt, bleiben im unteren Stoffstück geschlossen.
@@ -209,9 +212,10 @@ Statt eine Fläche auszusticken, wird ein Stück Stoff aufgenäht. Je Stofflage 
 
 ### 4.6 Monogramme
 
-- Layouts: ein Buchstabe, zwei Buchstaben, drei Buchstaben klassisch (Mitte größer), gleich groß,
-  rund und als Raute, dazu Schriftzug in einer Zeile oder im Bogen.
-- Rahmenformen: Kreis, Doppelkreis, Oval, Quadrat, abgerundet, Raute, Wellenrand, Herz, Lorbeerkranz.
+- Anordnungen: Text in einer Zeile oder im Bogen, drei Buchstaben klassisch (Mitte größer), als Kreis oder
+  als Raute, zwei oder drei Buchstaben überlappend.
+- Zierrahmen: Kreis, Doppelkreis, Oval, Quadrat, Rechteck, abgerundetes Rechteck, Raute, Bogenkreis, Herz,
+  Lorbeerkranz.
 - Schriften: mitgelieferte freie Schriften (Open Font License) und alle auf dem Rechner installierten.
 - Mindeststrichbreite, damit feine Haarlinien von Schreibschriften stickbar bleiben.
 
@@ -284,14 +288,18 @@ Oberfläche liegen in einer getrennten Übersetzungsdatei.
 
 ## 7. Phasen
 
-| Phase | Inhalt | Fertig, wenn |
-| --- | --- | --- |
-| 1 Grundlage | Projektgerüst, Garne, Rahmen, Datenmodell, DST/JEF | Dateien überstehen Lesen und Schreiben unverändert |
-| 2 Stichgeneratoren | Laufstich, Füllstich, Satin, Unterlage, Reihenfolge | Messwerte für Deckung und Stichlängen stimmen |
-| 3 Bilder | Grafiken, Strichzeichnungen und Applikationen | Testbilder ergeben stickbare Motive ohne Nacharbeit |
-| 4 Monogramme | Schriften, Layouts, Rahmenformen | Alle Schriften und Buchstaben bestehen die Messung |
-| 5 Oberfläche | Anzeige, Simulation, Bearbeitung, Dialoge, Export | Alle Anforderungen A1 bis A6 sind bedienbar |
-| 6 Auslieferung | Kommandozeile, Pakete, .deb, CI, Handbuch | Pakete starten auf frischen Systemen |
+| Phase | Inhalt | Fertig, wenn | Stand |
+| --- | --- | --- | --- |
+| 1 Grundlage | Projektgerüst, Garne, Rahmen, Datenmodell, DST/JEF | Dateien überstehen Lesen und Schreiben unverändert | erledigt |
+| 2 Stichgeneratoren | Laufstich, Füllstich, Satin, Unterlage, Reihenfolge | Messwerte für Deckung und Stichlängen stimmen | erledigt |
+| 3 Bilder | Grafiken, Strichzeichnungen und Applikationen | Testbilder ergeben stickbare Motive ohne Nacharbeit | erledigt |
+| 4 Monogramme | Schriften, Layouts, Rahmenformen | Alle Schriften und Buchstaben bestehen die Messung | erledigt |
+| 5 Oberfläche | Anzeige, Simulation, Bearbeitung, Dialoge, Export | Alle Anforderungen A1 bis A6 sind bedienbar | erledigt |
+| 6 Auslieferung | Kommandozeile, Pakete, .deb, CI, Handbuch | Pakete starten auf frischen Systemen | erledigt, siehe unten |
+
+Geprüft ist die Auslieferung so: Das `.deb` wird in frischen Systemen mit Ubuntu 24.04 und 26.04 installiert,
+benutzt und wieder entfernt. Unter Windows Server 2025 laufen alle Tests, und das fertige Paket öffnet dort sein
+Fenster und erstellt Dateien. Ein Test unter Windows 11 mit einem Menschen davor steht noch aus.
 
 ---
 
@@ -313,6 +321,7 @@ Oberfläche liegen in einer getrennten Übersetzungsdatei.
 1. **JEF-Beispieldateien** für RE28b und RE36b, damit der Rahmencode feststeht.
 2. **Lizenz** des Projekts. Bis zur Entscheidung enthält das Repository keine Lizenzdatei.
 3. **Probestick**, um Dichte und Zugausgleich an Maschine und Garn anzupassen.
+4. **Ansprechpartner im `.deb`** (`Maintainer` in `debian/control`). Dort steht ein neutraler Platzhalter.
 
 ## 10. Ideen für später
 
@@ -333,6 +342,7 @@ Netzwerkfreigaben der Arbeitsumgebung nicht möglich. Quelltexte von Paketen aus
 - [J4] Janome Australien, Produktseite MC550E: <https://janome.com.au/product/mc550e/>
 - [J5] Janome, USB-Stick vorbereiten: <https://www.janome.com/wp-content/uploads/2024/10/formatting-your-usb-stick-for-first-time-use-550e.pdf>
 - [J6] Bedienungsanleitungen MC500E und MC550E: <https://www.manualslib.com/manual/1054581/Janome-Memory-Craft-500e.html?page=55>, <https://www.manualslib.com/manual/2688753/Janome-Memory-Craft-550e.html>
+- [J7] Janome, Motive ohne Software auf den Stick übertragen (ältere Modelle): <https://www.janome.com/wp-content/uploads/2024/09/transferring-designs-to-usb-stick-or-ata-card-no-software.pdf>
 
 **Dateiformate**
 

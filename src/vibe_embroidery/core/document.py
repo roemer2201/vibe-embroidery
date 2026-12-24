@@ -160,6 +160,21 @@ class Document:
         document = replace(self, elements=self.elements + tuple(copies), groups=groups)
         return document, [c.id for c in copies]
 
+    def merged(self, other: Document) -> tuple[Document, list[str]]:
+        """Add everything from another document, including its groups and recipes.
+
+        Returns the new document and the ids of the added elements.
+        """
+        # Copies get new ids, so the same design can be added several times.
+        copied, ids = other.duplicate([e.id for e in other.elements], IDENTITY)
+        added = [e for e in copied.elements if e.id in set(ids)]
+        used = {e.group for e in added}
+        groups = {k: g for k, g in copied.groups.items() if k in used}
+        return (
+            replace(self, elements=(*self.elements, *added), groups={**self.groups, **groups}),
+            ids,
+        )
+
     def replace_group(self, group: Group, elements: Sequence[Element]) -> Document:
         """Exchange all members of a group; the new ones take the place of the first."""
         index = next((i for i, e in enumerate(self.elements) if e.group == group.id), 0)

@@ -39,6 +39,7 @@ from vibe_embroidery.core.elements import (
     scaling,
     translation,
 )
+from vibe_embroidery.core.hoops import smallest_hoop
 from vibe_embroidery.core.project_io import EXTENSION, ProjectError, load_project, save_project
 from vibe_embroidery.digitize.planner import Planner
 from vibe_embroidery.formats import FORMATS, FormatError, read_design
@@ -547,8 +548,13 @@ class MainWindow(QMainWindow):
         except (OSError, FormatError, ProjectError) as error:
             self._cannot_open(path, error)
             return False
-        copies = [replace(e, id=new_id()) for e in document.elements]
-        self.add_elements(copies, document.name or path.stem, tr("Insert file"))
+        merged, added = self.session.document.merged(document)
+        if not merged.name:
+            merged = replace(merged, name=document.name or path.stem)
+        if len(merged.elements) == len(added):
+            merged = with_fitting_hoop(merged)
+        self.session.change(tr("Insert file"), merged, added)
+        self.canvas.setFocus()
         self.remember(path)
         return True
 
@@ -869,8 +875,6 @@ def _parts(element: Element) -> int:
 
 def with_fitting_hoop(document: Document) -> Document:
     """Choose a larger hoop if the design does not fit into the current one."""
-    from vibe_embroidery.core.hoops import smallest_hoop  # noqa: PLC0415
-
     bounds = document.bounds_of()
     if bounds is None or document.hoop.fits(bounds.width, bounds.height):
         return document

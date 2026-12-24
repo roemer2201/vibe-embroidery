@@ -117,8 +117,9 @@ class ObjectList(QTreeWidget):
 
     def _share_width(self) -> None:
         """The stitch type gets the space it needs, but never more than the name."""
-        needed = self.sizeHintForColumn(_TYPE) + 6
-        self.header().resizeSection(_TYPE, min(needed, int(0.4 * self.viewport().width())))
+        header = self.header()
+        needed = max(self.sizeHintForColumn(_TYPE) + 6, header.sectionSizeHint(_TYPE))
+        header.resizeSection(_TYPE, min(needed, int(0.42 * self.viewport().width())))
 
     def _items(self) -> Iterator[QTreeWidgetItem]:
         iterator = QTreeWidgetItemIterator(self)

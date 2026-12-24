@@ -95,12 +95,6 @@ jobs:
         run: pipx install "uv==$Env:UV_VERSION"
       - name: Build and try the package
         run: packaging/build-windows.ps1
-      - name: Show the window in the log (temporary)
-        run: |
-          $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes("packaging/out/window-windows.png"))
-          for ($i = 0; $i -lt $text.Length; $i += 1000) {
-            Write-Output ("PNG:" + $text.Substring($i, [Math]::Min(1000, $text.Length - $i)))
-          }
       - uses: actions/upload-artifact@v7
         with:
           name: windows

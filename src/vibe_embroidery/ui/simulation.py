@@ -6,7 +6,15 @@ import time
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen, QWheelEvent
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QSizePolicy, QToolButton, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QSizePolicy,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from vibe_embroidery.core.stitchplan import ColourBlock, Role, StitchPlan
 from vibe_embroidery.ui import theme
@@ -145,16 +153,22 @@ class SimulationBar(QWidget):
             self._speed.addItem(f"{speed}x", speed)
         self._speed.setCurrentIndex(3)
         self._colour = QLabel()
+        self._colour.setProperty("role", "hint")
+        self._colour.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 4, 8, 4)
-        layout.addWidget(self._first)
-        layout.addWidget(self._play)
-        layout.addWidget(self._last)
-        layout.addWidget(self._slider, 3)
-        layout.addWidget(self._count)
-        layout.addWidget(self._speed)
-        layout.addWidget(self._colour, 2)
+        row = QHBoxLayout()
+        row.addWidget(self._first)
+        row.addWidget(self._play)
+        row.addWidget(self._last)
+        row.addWidget(self._slider, 1)
+        row.addWidget(self._count)
+        row.addWidget(self._speed)
+        # A line of its own that is always there: nothing may move while dragging.
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 4, 8, 6)
+        layout.setSpacing(2)
+        layout.addLayout(row)
+        layout.addWidget(self._colour)
         self._show()
 
     def _button(self, name: str, text: str, action: object) -> QToolButton:
@@ -264,7 +278,7 @@ class SimulationBar(QWidget):
         self._count.setText(f"{integer(self._slider.value)} / {integer(total)}")
         current = self._current()
         if self.position is None or current is None:
-            self._colour.clear()
+            self._colour.setText(tr("Play shows how the design is sewn, stitch by stitch."))
             return
         number, block = current
         text = tr(
@@ -274,5 +288,5 @@ class SimulationBar(QWidget):
             name=" ".join(p for p in (tr(block.thread.name), block.thread.code) if p),
         )
         if block.role in ROLE_TEXTS:
-            text += "\n" + tr(ROLE_TEXTS[block.role])
+            text += "   -   " + tr(ROLE_TEXTS[block.role])
         self._colour.setText(text)

@@ -268,6 +268,7 @@ def test_export_to_a_usb_stick(qtbot, dialogs, tmp_path, monkeypatch):
     assert "STICK" in dialog.place.currentText()
     dialog.accept()
     assert dialog.written == tmp_path / "emb" / "Embf" / "Gruesse.jef"
+    assert "Eject" in dialog.message
     assert dialog.written.exists()
 
 
@@ -286,6 +287,13 @@ def test_hoop_code_is_explained_and_learned(qtbot, dialogs, tmp_path):
     assert "29" in dialog.hoop_note.text()
     dialog.accept()
     assert read_design(dialog.written).info.hoop_code == 29
+
+
+def test_export_warns_about_a_position_outside_of_the_hoop(qtbot, dialogs):
+    dialog = make_export(qtbot, [square(95, 0)], Config())
+    assert not dialog.outside.isVisibleTo(dialog)
+    dialog.centre.setChecked(False)
+    assert dialog.outside.isVisibleTo(dialog)
 
 
 def test_small_design_in_a_large_hoop(qtbot, dialogs):

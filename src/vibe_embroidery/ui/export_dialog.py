@@ -81,6 +81,8 @@ class ExportDialog(QDialog):
         self.trims.setChecked(config.export_trims)
         self.centre = QCheckBox(tr("Put the design into the middle of the hoop"))
         self.centre.setChecked(True)
+        self.centre.toggled.connect(self._refresh)
+        self.outside = hint(tr("Without this, parts of the design lie outside of the hoop."))
 
         self.hoop_note = QLabel()
         self.hoop_note.setWordWrap(True)
@@ -114,6 +116,7 @@ class ExportDialog(QDialog):
         rows = QVBoxLayout(options)
         rows.addWidget(self.trims)
         rows.addWidget(self.centre)
+        rows.addWidget(self.outside)
 
         self.hoop_box = QGroupBox(tr("Hoop"))
         rows = QVBoxLayout(self.hoop_box)
@@ -190,6 +193,11 @@ class ExportDialog(QDialog):
         self.hoop_box.setVisible(self.jef.isChecked())
         path = self.path
         self.target.setText(str(path))
+        hoop, bounds = self._document.hoop, self._plan.bounds
+        reach_x = max(-bounds.min_x, bounds.max_x)
+        reach_y = max(-bounds.min_y, bounds.max_y)
+        inside = hoop.fits(2 * reach_x, 2 * reach_y)
+        self.outside.setVisible(not self.centre.isChecked() and not inside)
         self.save_button.setEnabled(bool(ascii_name(self.name.text(), 40)) and len(self._plan) > 0)
         self._show_hoop()
 
@@ -277,6 +285,8 @@ class ExportDialog(QDialog):
             path=path,
             count=integer(report.stitches),
         )
+        if isinstance(self.place.value, Path):
+            self.message += ". " + tr("Eject the stick before you pull it out.")
         super().accept()
 
 

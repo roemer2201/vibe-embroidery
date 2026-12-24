@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 import os
 import sys
-import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from vibe_embroidery import APP_ID
 from vibe_embroidery.core.fabrics import DEFAULT_FABRIC_ID
+from vibe_embroidery.core.files import write_atomically
 from vibe_embroidery.core.hoops import DEFAULT_HOOP_ID
 
 _ENVIRONMENT_VARIABLE = "VIBE_EMBROIDERY_CONFIG_DIR"
@@ -72,14 +72,8 @@ class Config:
     def save(self) -> None:
         target = Config.path()
         target.parent.mkdir(parents=True, exist_ok=True)
-        handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=".settings-")
-        try:
-            with os.fdopen(handle, "w", encoding="utf-8") as stream:
-                json.dump(asdict(self), stream, indent=2, sort_keys=True)
-            os.replace(temporary, target)
-        except BaseException:
-            Path(temporary).unlink(missing_ok=True)
-            raise
+        text = json.dumps(asdict(self), indent=2, sort_keys=True)
+        write_atomically(target, text.encode("ascii"))
 
     def add_recent(self, path: str | os.PathLike[str]) -> None:
         entry = str(Path(path).resolve())
