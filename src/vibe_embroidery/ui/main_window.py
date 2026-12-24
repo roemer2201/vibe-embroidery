@@ -468,7 +468,9 @@ class MainWindow(QMainWindow):
 
     def confirm_discard(self) -> bool:
         """Offer to save changes. False means that the user wants to stay."""
-        if not self.session.modified:
+        # Choosing a hoop for the first design is nothing worth keeping.
+        untouched = self.session.path is None and not self.session.document.elements
+        if untouched or not self.session.modified:
             return True
         button = QMessageBox.StandardButton
         answer = QMessageBox.question(

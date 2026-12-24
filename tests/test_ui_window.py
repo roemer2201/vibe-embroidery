@@ -222,6 +222,16 @@ def test_unsaved_changes_are_not_lost_silently(window, dialogs):
     assert not window.session.document.elements
 
 
+def test_an_empty_new_design_is_replaced_without_a_question(window, dialogs):
+    window.properties.design.hoop.chosen.emit("RE28b")
+    assert window.session.modified
+    window.new()  # a question would fail here
+    window.add_elements([square()], "thing", "add")
+    window.delete()
+    window.new()
+    assert not window.session.modified
+
+
 def test_deleting_last_saved_part_still_requires_confirmation(window, dialogs, tmp_path):
     window.add_elements([square()], "design", "add")
     dialogs.save = tmp_path / "demo.vemb"
