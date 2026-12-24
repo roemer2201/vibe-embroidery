@@ -101,16 +101,23 @@ def test_documented_hoop_codes():
     assert choose_jef_code(120, 100).code == 3
     assert choose_jef_code(130, 190).code == 2
     assert choose_jef_code(190, 190).code == 4
+    assert choose_jef_code(190, 270).code == 41
 
 
 def test_selected_hoop_wins_when_the_design_fits():
     assert choose_jef_code(40, 40, get_hoop("RE20b")).code == 2
+    assert choose_jef_code(40, 40, get_hoop("SQ14b")).code == 15
+    assert choose_jef_code(40, 40, get_hoop("RE28b")).code == 41
     assert choose_jef_code(190, 190, get_hoop("RE20b")).code == 4
 
 
 def test_large_hoops_are_not_guessed():
-    choice = choose_jef_code(190, 270, get_hoop("RE28b"))
+    choice = choose_jef_code(190, 350, get_hoop("RE36b"))
     assert not choice.documented
-    learned = choose_jef_code(190, 270, get_hoop("RE28b"), {"RE28b": 29})
+    learned = choose_jef_code(190, 350, get_hoop("RE36b"), {"RE36b": 29})
     assert learned.documented
     assert learned.code == 29
+
+
+def test_a_code_read_from_a_file_replaces_the_known_one():
+    assert choose_jef_code(40, 40, get_hoop("RE28b"), {"RE28b": 29}).code == 29

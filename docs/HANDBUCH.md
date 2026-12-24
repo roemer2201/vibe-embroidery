@@ -188,23 +188,26 @@ umgestellt, aus "Grüße" wird "Gruesse".
 **Sprungfäden abschneiden** schreibt Schnittbefehle in die Datei. Unabhängig davon schneidet die Maschine
 Sprungfäden ab einer einstellbaren Länge selbst ab, ab Werk 3 mm.
 
-### Die Rahmen RE28b und RE36b
+### Der Rahmen RE36b
 
-Eine JEF-Datei nennt den Rahmen als Nummer. Janome hat diese Nummern nicht veröffentlicht, und für die Rahmen
-RE28b (200 x 280 mm) und RE36b (200 x 360 mm) sind sie nicht bekannt. Mit einer falschen Nummer zeigt die
+Eine JEF-Datei nennt den Rahmen als Nummer. Janome veröffentlicht diese Nummern nicht. Die Anwendung kennt sie
+für SQ14b, RE20b, SQ20b und RE28b, aber nicht für den RE36b (200 x 360 mm). Mit einer falschen Nummer zeigt die
 Maschine die Datei möglicherweise nicht an. Das betrifft Motive, die ein größeres Stickfeld als
-200 x 200 mm benötigen. Bleibt die Position beim Export erhalten, kann auch ein kleines Motiv am
+200 x 280 mm benötigen. Bleibt die Position beim Export erhalten, kann auch ein kleines Motiv am
 Rand des Rahmens ein größeres Stickfeld brauchen.
 
 Die Nummer lässt sich aus einer vorhandenen Datei lesen:
 
-1. Eine JEF-Datei besorgen, die für genau diesen Rahmen erstellt wurde, zum Beispiel ein gekauftes Motiv.
-   Janome beschreibt für ältere Modelle auch, wie sich ein Motiv im Bearbeitungsmodus der Maschine auf den Stick
-   speichern lässt. Ob die 550E dabei eine passende JEF-Datei schreibt, ist nicht geprüft.
+1. An der Maschine ein Motiv für den RE36b auf den USB-Stick speichern. Laut Janome entsteht dabei zum Beispiel
+   an der 500E eine JEF+-Datei, für die 550E ist das nicht geprüft. Eine gekaufte JEF-Datei, die für genau diesen
+   Rahmen erstellt wurde, geht auch.
 2. **Extras > Einstellungen** öffnen, den Rahmen auswählen, **Aus einer Datei lesen** anklicken.
 3. Ab jetzt schreibt die Anwendung diese Nummer.
 
 Bis dahin ist DST der sichere Weg, denn dieses Format kennt keine Rahmennummer.
+
+Die Nummern für SQ14b und RE28b stammen aus Dateien von Janome und einem Partner. An einer Maschine geprüft sind sie
+noch nicht. Erscheint ein Motiv dafür nicht in der Liste, hilft derselbe Weg: Eine gelesene Nummer hat Vorrang.
 
 ## 9. Befehlszeile
 

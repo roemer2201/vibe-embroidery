@@ -332,9 +332,9 @@ def test_export_does_not_save_locally_after_usb_removal(qtbot, dialogs, tmp_path
 
 
 def test_hoop_code_is_explained_and_learned(qtbot, dialogs, tmp_path):
-    tall = [square(0, -110), square(0, 110)]
+    tall = [square(0, -150), square(0, 150)]
     config = Config(last_directory=str(tmp_path))
-    dialog = make_export(qtbot, tall, config, "RE28b")
+    dialog = make_export(qtbot, tall, config, "RE36b")
     assert "not publicly documented" in dialog.hoop_note.text()
     assert dialog.learn.isVisibleTo(dialog)
     # A file from another program that names the hoop with code 29.
@@ -342,7 +342,7 @@ def test_hoop_code_is_explained_and_learned(qtbot, dialogs, tmp_path):
     write_design(dialog._plan, sample, WriteOptions(hoop_code=29))
     dialogs.open, dialogs.question = sample, Button.Yes
     dialog.learn.click()
-    assert config.hoop_codes == {"RE28b": 29}
+    assert config.hoop_codes == {"RE36b": 29}
     assert "29" in dialog.hoop_note.text()
     dialog.accept()
     assert read_design(dialog.written).info.hoop_code == 29
@@ -356,11 +356,24 @@ def test_export_warns_about_a_position_outside_of_the_hoop(qtbot, dialogs):
 
 
 def test_jef_hoop_note_follows_centring(qtbot, dialogs):
-    dialog = make_export(qtbot, [square(0, -120)], Config(), "RE28b")
+    dialog = make_export(qtbot, [square(0, -160)], Config(), "RE36b")
     assert "large enough" in dialog.hoop_note.text()
     dialog.centre.setChecked(False)
     assert "large enough" not in dialog.hoop_note.text()
     assert "not publicly documented" in dialog.hoop_note.text()
+
+
+def test_known_hoop_needs_no_explanation(qtbot, dialogs):
+    dialog = make_export(qtbot, [square(0, -110), square(0, 110)], Config(), "RE28b")
+    assert "is made for the hoop RE28b" in dialog.hoop_note.text()
+    assert not dialog.learn.isVisibleTo(dialog)
+
+
+def test_hoop_code_is_read_from_a_file_saved_by_the_machine(qtbot, dialogs, editable_jef):
+    dialog = make_export(qtbot, [square(0, -150), square(0, 150)], Config(), "RE36b")
+    dialogs.open, dialogs.question = editable_jef, Button.Yes
+    dialog.learn.click()
+    assert dialog._config.hoop_codes == {"RE36b": 42}
 
 
 def test_small_design_in_a_large_hoop(qtbot, dialogs):

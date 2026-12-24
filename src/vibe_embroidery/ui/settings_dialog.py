@@ -56,8 +56,8 @@ class SettingsDialog(QDialog):
         column.addWidget(
             hint(
                 tr(
-                    "JEF files name the hoop by a number. The numbers of the larger hoops are "
-                    "not publicly known, but can be read from files that were made for them."
+                    "JEF files name the hoop by a number. Janome does not publish these numbers. "
+                    "Missing ones can be read from files that were made for the hoop."
                 )
             )
         )
@@ -97,7 +97,7 @@ class SettingsDialog(QDialog):
             if learned is not None:
                 code, origin = str(learned), tr("read from a file")
             elif hoop.jef_code is not None:
-                code, origin = str(hoop.jef_code), tr("publicly documented")
+                code, origin = str(hoop.jef_code), tr("known")
             item = QTreeWidgetItem(self.codes, [names.hoop_label(hoop.id), code, origin])
             item.setData(0, 256, hoop.id)
             if hoop.id == current:

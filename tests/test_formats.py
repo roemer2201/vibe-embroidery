@@ -173,30 +173,40 @@ def test_jef_extents_of_an_off_centre_design(sample_plan):
 def test_off_centre_hoop_accounts_for_position():
     points = np.array([[60, -125], [61, -124]])
     plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
-    hoop = get_hoop("RE28b")
+    hoop = get_hoop("RE20b")
     _, centred = encode_design(plan, JEF, WriteOptions(hoop=hoop))
-    assert centred.hoop.code == 1
+    assert centred.hoop.code == 2
     data, offset = encode_design(plan, JEF, WriteOptions(hoop=hoop, centre=False))
-    assert not offset.hoop.documented
-    assert struct.unpack_from("<4i", data, 100) == (1600, 150, 390, 2640)
+    assert offset.hoop.code == 41  # 122 x 250 mm around the middle of the hoop
+    assert struct.unpack_from("<4i", data, 36) == (-600, 1250, 610, -1240)
     assert np.array_equal(JEF.decode(data).plan.flat.xy, points)
 
 
 def test_learned_hoop_code_is_written():
-    points = np.array([[-90.0, -130.0], [90.0, 130.0]])
+    points = np.array([[-90.0, -170.0], [90.0, 170.0]])
     steps = [PlanStep(janome_chart()[0], StitchRun(p, Lead.TRIM)) for p in (points[:1], points[1:])]
     plan = StitchPlan.from_steps(steps)
-    hoop = get_hoop("RE28b")
+    hoop = get_hoop("RE36b")
     _, unknown = encode_design(plan, JEF, WriteOptions(hoop=hoop))
     assert not unknown.hoop.documented
     data, known = encode_design(
-        plan, JEF, WriteOptions(hoop=hoop, learned_hoop_codes={"RE28b": 29})
+        plan, JEF, WriteOptions(hoop=hoop, learned_hoop_codes={"RE36b": 29})
     )
     assert known.hoop.documented
     assert struct.unpack_from("<I", data, 32)[0] == 29
     assert JEF.decode(data, "").info.hoop_code == 29
-    # The distances to the edges of the actual hoop: 100 - 90 and 140 - 130 mm.
-    assert struct.unpack_from("<4i", data, 100) == (100, 100, 100, 100)
+    # Real files contain no distances to the edges of larger hoops.
+    assert struct.unpack_from("<16i", data, 52) == (-1,) * 16
+
+
+def test_distances_to_the_hoop_edges_equal_those_of_real_files():
+    points = np.array([[-45.0, -70.0], [45.0, 70.0]])
+    plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
+    data, _ = encode_design(plan, JEF, WriteOptions(hoop=get_hoop("RE28b")))
+    assert struct.unpack_from("<I", data, 32)[0] == 41
+    assert struct.unpack_from("<4i", data, 36) == (450, 700, 450, 700)
+    assert struct.unpack_from("<8i", data, 52) == (-1,) * 8
+    assert struct.unpack_from("<8i", data, 84) == (250, 300, 250, 300) * 2
 
 
 @pytest.mark.parametrize("code", [-1, 2**32])

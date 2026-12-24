@@ -79,8 +79,8 @@ Unter Ubuntu braucht die Oberfläche dafür außerdem `sudo apt install libxcb-c
 3. Unten auf **Abspielen** drücken und zusehen, wie das Motiv entsteht.
 4. **Für die Maschine speichern** wählen.
 
-Alles Weitere steht im [Handbuch](docs/HANDBUCH.md), unter anderem, was beim Speichern für die großen
-Rahmen RE28b und RE36b zu beachten ist.
+Alles Weitere steht im [Handbuch](docs/HANDBUCH.md), unter anderem, was beim Speichern für den
+größten Rahmen RE36b zu beachten ist.
 
 ## Befehlszeile
 

@@ -64,7 +64,7 @@ Für den Alltag ist **JEF die erste Wahl**, weil dort die Farben enthalten sind.
 ### Rahmen und JEF-Rahmencodes
 
 Eine JEF-Datei enthält einen Code für den vorgesehenen Rahmen. Eine offizielle Beschreibung gibt es
-nicht, nur Ergebnisse aus Reverse Engineering. Diese widersprechen sich teilweise:
+nicht, nur Ergebnisse aus Reverse Engineering, die sich teilweise widersprechen, und Rückschlüsse aus echten Dateien:
 
 | Rahmen | Stickfeld | Code | Bewertung |
 | --- | --- | --- | --- |
@@ -72,22 +72,25 @@ nicht, nur Ergebnisse aus Reverse Engineering. Diese widersprechen sich teilweis
 | A | 126 x 110 mm | 3 | beide Quellen gleich (Code 0 ist strittig) |
 | B, RE20b | 140 x 200 mm | 2 | beide Quellen gleich |
 | SQ20b | 200 x 200 mm | 4 | laut [F2], laut [F1] dagegen 230 x 200 mm; in der Praxis bewährt [F5] |
-| SQ14b | 140 x 140 mm | - | nicht dokumentiert, der nächstgrößere bekannte Code passt |
+| SQ14b | 140 x 140 mm | 15 | aus der Datei zu einer Anleitung, die den SQ14b nennt [F11] |
 | RE10b | 100 x 40 mm | - | nicht dokumentiert, der nächstgrößere bekannte Code passt |
-| RE28b | 200 x 280 mm | **?** | **nicht dokumentiert** |
-| RE36b | 200 x 360 mm | **?** | **nicht dokumentiert** |
+| RE28b | 200 x 280 mm | 41 | aus einem Paket von Janome Australien: Das Infoblatt nennt den RE28b, die JEF-Datei dazu enthält 41 [F12] |
+| RE36b | 200 x 360 mm | **?** | **nicht bekannt**. JPX-Dateien für diesen Rahmen enthalten nur den Platzhalter 65535 [F13] |
 
-**Das ist das größte bekannte Risiko.** Ein Nutzer berichtet, dass eine Elna-Maschine JEF-Dateien für
-200 x 280 mm nicht in der Liste anzeigt, wenn sie mit der verbreiteten freien Bibliothek geschrieben
-wurden. Dieselben Motive in 200 x 200 mm funktionieren [F4], [F5]. In echten Dateien wurde außerdem der Code 29
-beobachtet, ohne dass der zugehörige Rahmen bekannt ist [F6]. Es gibt also Codes jenseits von 4.
+Die Codes 15 und 41 sind an einer Maschine noch nicht geprüft. Weitere Codes kommen in echten Dateien von Janome
+vor [F8], [F10]. Ihre Rahmen sind nur aus Motivgröße oder Begleittext erschlossen, die Anwendung benutzt sie nicht:
+28 (230 x 230 mm), 29 (230 x 300 mm, auch in [F6] beobachtet), 37 (140 x 180 mm), 39 (200 x 200 mm), 46 (280 x 460 mm) und 47 (280 x 280 mm).
 
-Die Anwendung rät deshalb nicht, sondern bietet drei Wege:
+**Der fehlende Code für den RE36b ist das größte bekannte Risiko.** Ein Nutzer berichtet, dass eine Elna-Maschine
+JEF-Dateien für 200 x 280 mm nicht in der Liste anzeigt, wenn sie mit der verbreiteten freien Bibliothek geschrieben
+wurden. Dieselben Motive in 200 x 200 mm funktionieren [F4], [F5].
 
-1. **Code lernen:** Eine vorhandene JEF-Datei für diesen Rahmen öffnen, die Anwendung liest den Code
-   aus und merkt ihn sich für den Rahmen.
+Für den RE36b bietet die Anwendung deshalb drei Wege:
+
+1. **Code lernen:** Eine vorhandene JEF- oder JEF+-Datei für diesen Rahmen öffnen, die Anwendung liest den Code
+   aus und merkt ihn sich für den Rahmen. Motive, die eine Maschine wie die 500E auf den Stick speichert, sind JEF+ [F14].
 2. **DST verwenden:** Dieses Format kennt keinen Rahmencode, und die Maschine kann es laut Anleitung lesen.
-3. **Trotzdem als JEF speichern**, mit deutlichem Hinweis.
+3. **Trotzdem als JEF speichern**, mit dem Platzhalter 65535 und deutlichem Hinweis.
 
 ---
 
@@ -309,7 +312,7 @@ Fenster und erstellt Dateien. Ein Test unter Windows 11 mit einem Menschen davor
 
 | Risiko | Auswirkung | Umgang damit |
 | --- | --- | --- |
-| Rahmencode RE28b/RE36b unbekannt | JEF erscheint evtl. nicht auf der Maschine | Code lernen, DST als Ausweg, Warnung (Kapitel 2) |
+| Rahmencode RE36b unbekannt, SQ14b und RE28b ungeprüft | JEF erscheint evtl. nicht auf der Maschine | Code lernen, DST als Ausweg, Warnung (Kapitel 2) |
 | Kein Test an der echten Maschine möglich | Dichte oder Zugausgleich passen nicht | Dokumentierte Standardwerte, Stoffvorgaben, Probestick nötig |
 | Automatik erkennt Formen falsch | Unschöne Stichrichtung | Jede Fläche bleibt nachträglich änderbar |
 | Feine Schriften | Haarlinien reißen oder verschwinden | Mindeststrichbreite, Warnung bei zu kleiner Schrift |
@@ -320,7 +323,8 @@ Fenster und erstellt Dateien. Ein Test unter Windows 11 mit einem Menschen davor
 
 ## 9. Offene Punkte
 
-1. **JEF-Beispieldateien** für RE28b und RE36b, damit der Rahmencode feststeht.
+1. **JEF- oder JEF+-Beispieldatei** für den RE36b, damit der Rahmencode feststeht. Für SQ14b und RE28b fehlt noch
+   die Bestätigung an der Maschine.
 2. **Lizenz** des Projekts. Bis zur Entscheidung enthält das Repository keine Lizenzdatei.
 3. **Probestick**, um Dichte und Zugausgleich an Maschine und Garn anzupassen.
 4. **Ansprechpartner im `.deb`** (`Maintainer` in `debian/control`). Dort steht ein neutraler Platzhalter.
@@ -336,6 +340,7 @@ Stoffstücke sich nicht berühren, ließen sich gleiche Schritte zusammenfassen,
 
 Die Seiten wurden über eine Websuche ausgewertet. Ein direkter Abruf war während der Planung wegen der
 Netzwerkfreigaben der Arbeitsumgebung nicht möglich. Quelltexte von Paketen aus PyPI und crates.io wurden gelesen.
+Die Quellen [F8] bis [F14] wurden später direkt abgerufen.
 
 **Maschine**
 
@@ -359,6 +364,10 @@ Netzwerkfreigaben der Arbeitsumgebung nicht möglich. Quelltexte von Paketen aus
 - [F8] Kostenlose Motive von Janome Australien (JEF, JEF+), Links beim Händler Everton Park: <https://www.janomesewingcentre.com.au/free-embroidery-designs/>
 - [F9] Gunold, kostenlose Motive (DST mit Farbplan): <https://www.gunold.com/faqs/free-embroidery-designs/all-embroidery-designs/>
 - [F10] Sew4Home, kostenlose Motive (JEF, JEF+, JPX): <https://sew4home.com/category/decor/embroidery-designs/>
+- [F11] Sew4Home, Untersetzer im SQ14b mit JEF-Datei: <https://sew4home.com/in-the-hoop-embroidered-coasters/>
+- [F12] Janome Australien, Paket mit Infoblatt "DRAGON TEMPLATE" und JEF-Datei: <https://janome.com.au/wp-content/uploads/2019/04/Janome-Dragon-Embroidery-Designs.zip>
+- [F13] Sew4Home, Motive für den RE36b (JPX): <https://sew4home.com/embroidered-peace-pillow-set-floral-word-floral-symbol/>
+- [F14] Janome Australien, Dateiformate: <https://www.janome.com.au/saving-files-for-janome-embroidery-machines/>
 
 **Stickparameter**
 

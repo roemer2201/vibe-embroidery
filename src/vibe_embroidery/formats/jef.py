@@ -15,7 +15,7 @@ offset content
 52     distance to the edges of the 110 x 110 hoop, -1 where it does not fit
 68     the same for the 50 x 50 hoop
 84     the same for the 140 x 200 hoop
-100    the same for "another hoop"
+100    a copy of the previous field, also in files for larger hoops
 116    colour index per colour, then the thread type (13) per colour
 ====== =====================================================================
 
@@ -132,8 +132,7 @@ def encode(plan: StitchPlan, options: WriteOptions) -> tuple[bytes, HoopCodeChoi
 def _write_extents(data: bytearray, plan: StitchPlan, options: WriteOptions) -> None:
     """Correct the extents the library writes.
 
-    The library assumes a centred design and knows no hoop beyond 140 x 200. For a
-    centred design that fits there, the values below equal those of the library.
+    The library assumes a centred design, for which the values below equal its own.
     """
     if options.centre:
         half_width = round(round(plan.bounds.width * UNITS_PER_MM) / 2)
@@ -144,13 +143,8 @@ def _write_extents(data: bytearray, plan: StitchPlan, options: WriteOptions) -> 
         sides = tuple(  # type: ignore[assignment]
             round(v * UNITS_PER_MM) for v in (-b.min_x, -b.min_y, b.max_x, b.max_y)
         )
-    other = (140.0, 200.0)
-    hoop = options.hoop
-    width, height = plan.bounds.required_field(options.centre)
-    if hoop is not None and hoop.fits(width, height) and (width > 140 or height > 200):
-        other = (hoop.width, hoop.height)
     values: list[int] = list(sides)
-    for width, height in ((110.0, 110.0), (50.0, 50.0), (140.0, 200.0), other):
+    for width, height in ((110, 110), (50, 50), (140, 200), (140, 200)):
         half = (round(width * 5), round(height * 5))
         edges = [half[i % 2] - side for i, side in enumerate(sides)]
         values.extend(edges if min(edges) >= 0 else [-1] * 4)

@@ -122,10 +122,10 @@ def test_convert_keeps_the_design(tmp_path, capsys):
 
 
 def test_undocumented_hoop_gives_a_warning(tmp_path, capsys):
-    command = ["monogram", "I", str(tmp_path / "i.jef"), "--size", "260", "--hoop", "RE28b"]
+    command = ["monogram", "I", str(tmp_path / "i.jef"), "--size", "300", "--hoop", "RE36b"]
     assert main(command) == 0
     assert "no JEF code is known" in capsys.readouterr().err
-    config = Config(hoop_codes={"RE28b": 77})
+    config = Config(hoop_codes={"RE36b": 77})
     config.save()
     assert main(command) == 0
     assert "no JEF code" not in capsys.readouterr().err
