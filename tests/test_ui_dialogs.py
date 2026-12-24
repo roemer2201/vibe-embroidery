@@ -1,5 +1,6 @@
 """Dialogs: pictures, monograms, export, worksheet, settings, overview."""
 
+import errno
 import re
 from dataclasses import replace
 
@@ -9,6 +10,7 @@ from PySide6.QtCore import QRect, QSize
 from PySide6.QtWidgets import QMessageBox
 
 from ui_helpers import BLACK, BLUE, RED, settle, square
+from vibe_embroidery.core import files
 from vibe_embroidery.core.config import Config
 from vibe_embroidery.core.document import Document
 from vibe_embroidery.core.drives import Drive, _linux_drives, machine_folder
@@ -458,6 +460,22 @@ def test_pdf_export_reports_missing_folder(qtbot, dialogs, tmp_path):
     assert "could not be saved" in dialogs.messages[0]
     assert "sheet.pdf" in dialogs.messages[0]
     assert not dialogs.save.exists()
+
+
+def test_pdf_export_reports_a_full_disk(qtbot, dialogs, tmp_path, monkeypatch):
+    document = Document(name="x").add([square()])
+    dialog = WorksheetDialog(document, Planner().plan(document), str(tmp_path))
+    qtbot.addWidget(dialog)
+    dialogs.save = tmp_path / "sheet.pdf"
+    dialogs.save.write_bytes(b"old")
+
+    def full(_):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(files.os, "fsync", full)
+    dialog._save_pdf()
+    assert "No space left" in dialogs.messages[0]
+    assert dialogs.save.read_bytes() == b"old"
 
 
 def test_worksheet_for_fabric_that_is_cut_already(dialogs):

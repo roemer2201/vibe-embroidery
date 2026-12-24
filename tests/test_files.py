@@ -46,6 +46,14 @@ def test_a_failure_leaves_the_old_file_alone(tmp_path, monkeypatch):
     assert os.listdir(tmp_path) == ["file"]
 
 
+def test_errors_name_the_file_instead_of_the_temporary_one(tmp_path):
+    path = tmp_path / "missing" / "design.jef"
+    with pytest.raises(FileNotFoundError) as caught:
+        write_atomically(path, b"data")
+    assert caught.value.filename == str(path)
+    assert ".tmp" not in str(caught.value)
+
+
 @pytest.mark.skipif(os.name != "posix", reason="permissions exist only on Unix")
 def test_file_systems_without_permissions(tmp_path, monkeypatch):
     """FAT may refuse to change permissions, which must not prevent saving."""

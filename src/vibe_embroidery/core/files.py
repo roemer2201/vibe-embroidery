@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
 import re
 import secrets
@@ -18,6 +19,15 @@ def safe_name(name: str, fallback: str = "design") -> str:
 def write_atomically(path: str | os.PathLike[str], data: bytes) -> None:
     """Write a file completely or not at all."""
     target = Path(path)
+    try:
+        _replace(target, data)
+    except OSError as error:
+        # Name the file that the user knows instead of the temporary one.
+        reason = error.strerror or str(error)
+        raise OSError(error.errno or errno.EIO, reason, str(target)) from error
+
+
+def _replace(target: Path, data: bytes) -> None:
     # Let the OS apply the umask at creation time. Temporarily clearing it would
     # affect all worker threads. Never make a private project readable by others.
     mode = 0o666

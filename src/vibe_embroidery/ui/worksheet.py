@@ -5,7 +5,7 @@ from __future__ import annotations
 from html import escape
 from pathlib import Path
 
-from PySide6.QtCore import QIODevice, QMarginsF, QSaveFile, QSizeF, Qt, QUrl
+from PySide6.QtCore import QBuffer, QIODevice, QMarginsF, QSizeF, Qt, QUrl
 from PySide6.QtGui import QImage, QPageLayout, QPageSize, QPainter, QPdfWriter, QTextDocument
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 from vibe_embroidery import APP_NAME
 from vibe_embroidery.core.document import Document
 from vibe_embroidery.core.elements import ShapeElement
-from vibe_embroidery.core.files import safe_name
+from vibe_embroidery.core.files import safe_name, write_atomically
 from vibe_embroidery.core.stitchplan import ColourBlock, Role, StitchPlan
 from vibe_embroidery.formats.cutting import write_cutting_template
 from vibe_embroidery.ui import names
@@ -150,17 +150,16 @@ def print_sheet(document: QTextDocument, device: QPdfWriter | QPrinter) -> None:
 
 def save_pdf(document: QTextDocument, path: str) -> None:
     """Write a PDF file in A4 format."""
-    target = QSaveFile(path)
-    if not target.open(QIODevice.OpenModeFlag.WriteOnly):
-        raise OSError(f"{path}: {target.errorString()}")
-    writer = QPdfWriter(target)
+    # Printing into a file does not notice a full disk and leaves a damaged document.
+    content = QBuffer()
+    content.open(QIODevice.OpenModeFlag.WriteOnly)
+    writer = QPdfWriter(content)
     writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
     writer.setPageMargins(_MARGINS, QPageLayout.Unit.Millimeter)
     writer.setResolution(300)
     print_sheet(document, writer)
-    del writer  # finish the PDF before committing its output device
-    if not target.size() or not target.commit():
-        raise OSError(f"{path}: {target.errorString()}")
+    del writer  # completes the document
+    write_atomically(path, bytes(content.data().data()))
 
 
 def applique_pieces(document: Document) -> list[ShapeElement]:
