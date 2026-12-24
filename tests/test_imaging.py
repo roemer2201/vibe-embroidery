@@ -10,7 +10,8 @@ from PIL import Image, ImageDraw, ImageFilter
 from shapely.geometry import LineString, Point, box
 
 from vibe_embroidery.core.document import Document
-from vibe_embroidery.core.elements import StitchType
+from vibe_embroidery.core.elements import StitchType, rotation
+from vibe_embroidery.core.project_io import load_project, save_project
 from vibe_embroidery.core.stitchplan import Role
 from vibe_embroidery.digitize.planner import Planner
 from vibe_embroidery.imaging.graphics import (
@@ -284,6 +285,24 @@ def test_skipped_colours_leave_no_trace():
     tracing = trace_graphic(draw(target), 80.0)
     nothing = [Choice(Use.SKIP, a.thread) for a in tracing.areas]
     assert build_elements(tracing, nothing) == []
+
+
+def test_pictures_can_be_turned_and_saved(tmp_path):
+    """Areas that touch each other stay sewable when rounding moves their corners."""
+
+    def paint(pen, scale):
+        disc(pen, scale, 50, 50, 42, YELLOW)
+        rectangle(pen, scale, 25, 68, 42, 85, BLACK)
+
+    tracing = trace_graphic(draw(paint, size=300), 60.0)
+    document = Document().add(build_elements(tracing, choices(tracing)))
+    for degrees in range(10, 90, 10):
+        turned = document.transform([e.id for e in document.elements], rotation(degrees))
+        plan = Planner().plan(turned)
+        assert len(plan.colour_blocks) == 2
+        save_project(turned, tmp_path / "turned.vemb")
+        again = Planner().plan(load_project(tmp_path / "turned.vemb"))
+        assert np.array_equal(plan.flat.xy, again.flat.xy)
 
 
 def test_picture_as_applique():
