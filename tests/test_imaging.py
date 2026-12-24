@@ -247,7 +247,8 @@ def test_centre_lines_of_a_cross_meet_in_one_point():
     middle = max(set(ends), key=ends.count)
     assert ends.count(middle) == 4
     assert math.dist(middle, (0, 0)) < 0.15  # the lines are sampled every 0.2 mm
-    assert sum(LineString(line).length for line in lines) == pytest.approx(80.0, abs=2.0)
+    # Four arms of 20 mm that reach a little into the round ends of 1 mm
+    assert 80.0 < sum(LineString(line).length for line in lines) < 84.0
 
 
 def test_centre_line_of_a_ring_is_closed():
