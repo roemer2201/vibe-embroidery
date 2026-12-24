@@ -15,6 +15,7 @@ the lower fabric has to be held everywhere.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 import shapely
@@ -32,6 +33,8 @@ XY = tuple[float, float]
 _TACK_INSET = 0.8  # tack-down line inside the edge, mm
 _RAW_EDGE_INSET = 1.2  # visible seam if the edge is not covered at all, mm
 _BLANKET_SPACING = 2.6
+# Embroidery hides an edge that lies at least this far inside of it, mm.
+_EDGE_UNDER_STITCHES = 1.0
 _ZIGZAG_SPACING = 1.3
 
 
@@ -55,17 +58,25 @@ def tackdown_line(area: BaseGeometry, start: XY | None) -> list[np.ndarray]:
     return sew_network(outlines(inner if not inner.is_empty else area), 2.2, 2, start)
 
 
-def visible_edges(
-    area: BaseGeometry, hidden: BaseGeometry | None, overlap: float
-) -> list[np.ndarray]:
-    """The parts of the outline that no later piece covers.
+@dataclass(frozen=True, eq=False)
+class Above:
+    """What lies on top of an applique."""
 
-    The remaining lines continue under the covering piece for ``overlap`` millimetres.
+    pieces: BaseGeometry  # other pieces of fabric
+    stitches: BaseGeometry  # dense embroidery, which covers an edge just as well
+
+
+def visible_edges(area: BaseGeometry, above: Above | None, overlap: float) -> list[np.ndarray]:
+    """The parts of the outline that nothing covers later.
+
+    The remaining lines continue under a covering piece for ``overlap`` millimetres.
     """
     rings = outlines(area)
-    if hidden is None or hidden.is_empty:
+    if above is None:
         return rings
-    covered = hidden.buffer(-overlap)
+    covered = shapely.union(
+        above.pieces.buffer(-overlap), above.stitches.buffer(-_EDGE_UNDER_STITCHES)
+    )
     if covered.is_empty:
         return rings
     result: list[np.ndarray] = []
@@ -84,17 +95,17 @@ def visible_edges(
 
 def cover_stitches(
     area: BaseGeometry,
-    hidden: BaseGeometry | None,
+    above: Above | None,
     settings: StitchSettings,
     satin: SatinParams,
     start: XY | None,
 ) -> list[np.ndarray]:
     """Cover the visible edges in the selected style."""
     width = settings.cover_width
-    edges = visible_edges(area, hidden, width / 2.0)
+    edges = visible_edges(area, above, width / 2.0)
     if settings.cover is CoverStitch.RUN:
         inner = area.buffer(-_RAW_EDGE_INSET)
-        lines = visible_edges(inner if not inner.is_empty else area, hidden, 0.5)
+        lines = visible_edges(inner if not inner.is_empty else area, above, 0.5)
         return sew_network(lines, 2.5, 3, start)
     if settings.cover is CoverStitch.BLANKET:
         return [blanket_stitch(line, area, width) for line in edges]

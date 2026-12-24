@@ -6,13 +6,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import shapely
-from shapely.geometry.base import BaseGeometry
 
 from vibe_embroidery.core.document import Document
-from vibe_embroidery.core.elements import Element, ShapeElement, StitchElement
+from vibe_embroidery.core.elements import Element, ShapeElement, StitchElement, StitchType
 from vibe_embroidery.core.fabrics import Fabric
 from vibe_embroidery.core.stitchplan import Lead, PlanStep, Role, StitchPlan, StitchRun
 from vibe_embroidery.core.threads import Thread, janome_chart
+from vibe_embroidery.digitize.applique import Above
 from vibe_embroidery.digitize.generate import XY, Section, distance, generate, nearest_point
 from vibe_embroidery.digitize.ties import tie_in, tie_off
 
@@ -20,6 +20,9 @@ from vibe_embroidery.digitize.ties import tie_in, tie_off
 _SEW_GAP = 0.8
 # Beyond this distance the thread is cut, mm.
 _TRIM_GAP = 2.0
+
+# Stitch types that hide what lies underneath.
+_DENSE = (StitchType.FILL, StitchType.SATIN, StitchType.FILL_SATIN)
 
 # Threads for placement and tack-down lines. They only have to differ from their
 # neighbours, so that the machine stops; blue and red are easy to tell apart.
@@ -36,7 +39,7 @@ class _Entry:
     fabric: Fabric
     start: XY | None
     end: XY | None
-    above: tuple[BaseGeometry, ...]  # later appliques on top of this one
+    above: tuple[ShapeElement, ...]  # later elements that cover edges of this one
     sections: tuple[Section, ...]
 
 
@@ -75,11 +78,12 @@ class Planner:
         assert isinstance(element, ShapeElement)
         start = _hint(element, elements[index - 1]) if index > 0 else None
         end = _hint(element, elements[index + 1]) if index + 1 < len(elements) else None
-        above: list[BaseGeometry] = []
+        above: list[ShapeElement] = []
         if element.is_applique:
             above = [
-                e.geometry for e in elements[index + 1 :]
-                if isinstance(e, ShapeElement) and e.is_applique
+                e for e in elements[index + 1 :]
+                if isinstance(e, ShapeElement) and e.is_area
+                and (e.is_applique or e.settings.stitch_type in _DENSE)
                 and e.geometry.intersects(element.geometry)
             ]  # fmt: skip
         entry = self._cache.get(element.id)
@@ -91,8 +95,13 @@ class Planner:
             or len(entry.above) != len(above)
             or any(old is not new for old, new in zip(entry.above, above, strict=True))
         ):
-            hidden = shapely.union_all(above) if above else None
-            sections = generate(element, fabric, start, end, hidden)
+            covering = None
+            if above:
+                covering = Above(
+                    shapely.union_all([e.geometry for e in above if e.is_applique]),
+                    shapely.union_all([e.geometry for e in above if not e.is_applique]),
+                )
+            sections = generate(element, fabric, start, end, covering)
             entry = _Entry(element, fabric, start, end, tuple(above), sections)
             self._cache[element.id] = entry
         return entry.sections

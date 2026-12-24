@@ -52,7 +52,8 @@ def fill_polygon(
     if polygon.is_empty or polygon.area < 0.05:
         return EMPTY
     parts: list[np.ndarray] = []
-    position = start
+    # The thread arrives from outside; begin at the closest place within the area.
+    position = None if start is None else _closest_inside(polygon, start)
 
     def add(points: np.ndarray) -> None:
         nonlocal position
@@ -101,6 +102,13 @@ def best_angle(polygon: Polygon, preferred: float = 45.0) -> float:
         if score < best[0]:
             best = (score, angle)
     return best[1]
+
+
+def _closest_inside(polygon: Polygon, point: Point) -> Point:
+    inner = polygon.buffer(-0.5)
+    target = inner if not inner.is_empty else polygon
+    nearest = shapely.get_point(shapely.shortest_line(target, shapely.Point(point)), 0)
+    return nearest.x, nearest.y
 
 
 def _polygons(geometry: shapely.Geometry) -> list[Polygon]:

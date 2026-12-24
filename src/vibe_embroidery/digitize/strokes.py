@@ -118,7 +118,7 @@ def decompose(polygon: Polygon) -> Decomposition | None:
     chains = skeleton.chains(breaks)
     if not chains:
         return None
-    cluster_of, inner = _clusters(skeleton, chains, breaks)
+    cluster_of, inner = cluster_junctions(skeleton, chains, breaks)
     outer = [i for i in range(len(chains)) if i not in inner]
     if not outer:
         return None
@@ -154,7 +154,7 @@ def decompose(polygon: Polygon) -> Decomposition | None:
 # Step 1: spurs --------------------------------------------------------------
 
 
-def _chain_direction(skeleton: Skeleton, chain: Chain, end: int, radius: float) -> np.ndarray:
+def chain_direction(skeleton: Skeleton, chain: Chain, end: int, radius: float) -> np.ndarray:
     """Direction of a chain as it leaves its end, ignoring the distorted first bit."""
     points = skeleton.points(chain)
     if end == 1:
@@ -168,7 +168,7 @@ def _chain_direction(skeleton: Skeleton, chain: Chain, end: int, radius: float) 
     return delta / norm if norm > 1e-9 else np.array([1.0, 0.0])
 
 
-def _bend(first: np.ndarray, second: np.ndarray) -> float:
+def bend_between(first: np.ndarray, second: np.ndarray) -> float:
     """Bend in degrees when going from one branch into the other; 0 = straight on."""
     cosine = float(np.clip(-(first @ second), -1.0, 1.0))
     return math.degrees(math.acos(cosine))
@@ -194,7 +194,7 @@ def prune_spurs(skeleton: Skeleton) -> None:
     for _ in range(6):
         doomed: set[int] = set()
         chains = skeleton.chains()
-        cluster_of, inner = _clusters(skeleton, chains, set())
+        cluster_of, inner = cluster_junctions(skeleton, chains, set())
         junctions: dict[int, list[tuple[int, int]]] = {}
         for index, chain in enumerate(chains):
             for end in (0, 1):
@@ -214,7 +214,7 @@ def prune_spurs(skeleton: Skeleton) -> None:
                 # Never remove everything: the longest branch counts as the main one.
                 lengths = {t: path_length(skeleton.points(chains[t[0]])) for t in tips}
                 tips.remove(max(tips, key=lambda t: lengths[t]))
-            direction = {m: _chain_direction(skeleton, chains[m[0]], m[1], radius) for m in members}
+            direction = {m: chain_direction(skeleton, chains[m[0]], m[1], radius) for m in members}
             width = {m: _chain_width(skeleton, chains[m[0]], m[1], radius) for m in members}
             for tip in tips:
                 others = [m for m in members if m != tip]
@@ -247,7 +247,7 @@ def _is_spur(
     main = max(width[m] for m in others)
     if protrusion < max(0.35, 0.25 * main):
         return True
-    opposite = [m for m in others if _bend(direction[tip], direction[m]) < 35.0]
+    opposite = [m for m in others if bend_between(direction[tip], direction[m]) < 35.0]
     if any(m not in tips for m in opposite):
         # The straight end of a stroke that crosses another one
         return protrusion < max(0.5, 0.5 * thickness)
@@ -258,7 +258,9 @@ def _is_spur(
         # A crossbar: judge both halves together, so that none is left over.
         protrusion = max(protrusion, *(protrusion_of(m) for m in opposite))
     # Sticking out sideways: from a stroke that passes by, or from the end of one?
-    passing = any(_bend(direction[a], direction[b]) < 35.0 for a in others for b in others if a < b)
+    passing = any(
+        bend_between(direction[a], direction[b]) < 35.0 for a in others for b in others if a < b
+    )
     return protrusion < (0.5 if passing else 0.75) * main or thickness < 0.3
 
 
@@ -291,7 +293,7 @@ def _corners(skeleton: Skeleton) -> set[int]:
             before, after = b - a, d - c
             if math.hypot(*before) < 1e-6 or math.hypot(*after) < 1e-6:
                 continue
-            bend = _bend(-before / math.hypot(*before), after / math.hypot(*after))
+            bend = bend_between(-before / math.hypot(*before), after / math.hypot(*after))
             if bend < _CORNER_BEND:
                 continue
             if reach >= 1.35 or _inner_side_is_sharp(skeleton, chain, lengths, i, bend):
@@ -369,7 +371,7 @@ def _inner_side_is_sharp(
     return min(spread) < 0.75 * radius
 
 
-def _clusters(
+def cluster_junctions(
     skeleton: Skeleton, chains: list[Chain], breaks: set[int]
 ) -> tuple[dict[int, int], set[int]]:
     """Merge junctions that lie closer together than the strokes are wide.
@@ -409,7 +411,7 @@ def _branch(
 ) -> _Branch:
     chain = chains[index]
     radius = float(skeleton.radius[chain.nodes[-end]])
-    direction = _chain_direction(skeleton, chain, end, radius)
+    direction = chain_direction(skeleton, chain, end, radius)
     # Follow the stroke across the branch points that are already decided.
     parts, visited, key = [], set(), (index, end)
     while key[0] not in visited:
@@ -444,7 +446,7 @@ def _assign(
         for i, first in enumerate(branches):
             for j in range(i + 1, len(branches)):
                 second = branches[j]
-                bend = _bend(first.direction, second.direction)
+                bend = bend_between(first.direction, second.direction)
                 mismatch = abs(math.log(max(first.width, 0.05) / max(second.width, 0.05)))
                 cost = bend + 14.0 * mismatch
                 if bend < _MAX_BEND and cost < best:
@@ -619,7 +621,7 @@ def _trim(
             across = cut.b - cut.a
             size = math.hypot(*across)
             normal = np.array([-across[1], across[0]]) / max(size, 1e-9)
-            leaving = _chain_direction(skeleton, chain, end, node_radius)
+            leaving = chain_direction(skeleton, chain, end, node_radius)
             cut.inward = math.copysign(1.0, float(leaving @ normal)) * normal
             depth = (points - cut.middle) @ cut.inward
             # Leave the junction and the first bit behind the cut, but not more: the

@@ -64,18 +64,18 @@ def generate(
     fabric: Fabric,
     start: XY | None = None,
     end: XY | None = None,
-    hidden: BaseGeometry | None = None,
+    above: applique.Above | None = None,
 ) -> tuple[Section, ...]:
     """Digitize a shape.
 
-    ``start`` and ``end`` are hints where neighbouring elements lie. ``hidden`` is the area
-    that later appliques will cover.
+    ``start`` and ``end`` are hints where neighbouring elements lie. ``above`` tells an
+    applique what will cover its edges later.
     """
     settings = element.settings
     if element.geometry.is_empty:
         return ()
     if element.is_applique:
-        return _applique(element, fabric, start, hidden)
+        return _applique(element, fabric, start, above)
     if element.is_area:
         runs = _area(element.geometry, settings, fabric, start, end)
     else:
@@ -190,13 +190,13 @@ def _last(runs: list[np.ndarray]) -> XY | None:
 
 
 def _applique(
-    element: ShapeElement, fabric: Fabric, start: XY | None, hidden: BaseGeometry | None
+    element: ShapeElement, fabric: Fabric, start: XY | None, above: applique.Above | None
 ) -> tuple[Section, ...]:
     area = element.geometry
     placement = applique.placement_line(area, start)
     tackdown = applique.tackdown_line(area, _last(placement) or start)
     cover = applique.cover_stitches(
-        area, hidden, element.settings, satin_params(element.settings, fabric),
+        area, above, element.settings, satin_params(element.settings, fabric),
         _last(tackdown) or start,
     )  # fmt: skip
     sections = (
