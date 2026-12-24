@@ -325,7 +325,8 @@ Fenster und erstellt Dateien. Ein Test unter Windows 11 mit einem Menschen davor
 
 ## 10. Ideen für später
 
-Weitere Formate (PES, VP3, EXP), Fotostickerei, Farbverläufe, eigene Garntabellen.
+Weitere Formate (PES, VP3, EXP), Fotostickerei, Farbverläufe, eigene Garntabellen. Bei Applikationen, deren
+Stoffstücke sich nicht berühren, ließen sich gleiche Schritte zusammenfassen, damit die Maschine seltener anhält.
 
 ---
 

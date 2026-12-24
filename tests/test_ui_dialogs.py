@@ -26,7 +26,7 @@ from vibe_embroidery.ui.export_dialog import ExportDialog
 from vibe_embroidery.ui.image_dialog import ImageDialog
 from vibe_embroidery.ui.monogram_dialog import MonogramDialog, current_spec, default_spec
 from vibe_embroidery.ui.settings_dialog import SettingsDialog
-from vibe_embroidery.ui.worksheet import WorksheetDialog, save_pdf, worksheet_html
+from vibe_embroidery.ui.worksheet import WorksheetDialog, save_pdf, worksheet, worksheet_html
 
 Button = QMessageBox.StandardButton
 
@@ -354,6 +354,18 @@ def test_worksheet_lists_the_steps(qtbot, dialogs, tmp_path):
     dialogs.question, dialogs.save = Button.Yes, tmp_path / "template"
     dialog._save_template()
     assert "<svg" in (tmp_path / "template.svg").read_text(encoding="utf-8")
+
+
+def test_worksheet_uses_the_whole_page(dialogs, tmp_path):
+    """Four pieces of fabric need twelve rows, which fit on one page with the picture."""
+    pieces = [
+        square(x, y, size=40, thread=t, kind=StitchType.APPLIQUE, name="Red")
+        for x, y, t in ((-30, -30, RED), (30, -30, BLUE), (-30, 30, BLACK), (30, 30, RED))
+    ]
+    document = Document(name="x").add(pieces)
+    save_pdf(worksheet(document, Planner().plan(document)), str(tmp_path / "sheet.pdf"))
+    content = (tmp_path / "sheet.pdf").read_bytes()
+    assert len(re.findall(rb"/Type\s*/Page\b", content)) == 1
 
 
 def test_worksheet_for_fabric_that_is_cut_already(dialogs):

@@ -5,7 +5,7 @@ from __future__ import annotations
 from html import escape
 from pathlib import Path
 
-from PySide6.QtCore import QMarginsF, Qt, QUrl
+from PySide6.QtCore import QMarginsF, QSizeF, Qt, QUrl
 from PySide6.QtGui import QImage, QPageLayout, QPageSize, QPainter, QPdfWriter, QTextDocument
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
@@ -70,11 +70,11 @@ def worksheet_html(document: Document, plan: StitchPlan) -> str:
     )
     return (
         f"<h2>{title}</h2>"
-        f'<table cellspacing="0" cellpadding="6"><tr><td><img src="{_PICTURE}" width="300"></td>'
+        f'<table cellspacing="0" cellpadding="6"><tr><td><img src="{_PICTURE}" width="270"></td>'
         f'<td valign="middle"><table cellpadding="2">{figures}</table></td></tr></table>'
         f"{warning}"
         f'<table cellspacing="0" cellpadding="5" border="1" width="100%" '
-        f'style="border-collapse:collapse;"><tr bgcolor="#eceff3">{header}</tr>'
+        f'style="border-collapse:collapse;"><thead><tr bgcolor="#eceff3">{header}</tr></thead>'
         f"{''.join(rows)}</table>"
     )
 
@@ -132,13 +132,29 @@ def _picture(document: Document, plan: StitchPlan) -> QImage:
     return square
 
 
+_MARGINS = QMarginsF(15, 15, 15, 15)  # millimetres
+_DOTS_PER_INCH = 96.0  # of a text document without a device of its own
+
+
+def print_sheet(document: QTextDocument, device: QPdfWriter | QPrinter) -> None:
+    """Print on the whole area inside the margins.
+
+    Qt would add another two centimetres on each side of a document without page size.
+    """
+    area = device.pageLayout().paintRect(QPageLayout.Unit.Inch)
+    copy = document.clone()
+    copy.setDocumentMargin(0)
+    copy.setPageSize(QSizeF(area.width(), area.height()) * _DOTS_PER_INCH)
+    copy.print_(device)
+
+
 def save_pdf(document: QTextDocument, path: str) -> None:
     """Write a PDF file in A4 format."""
     writer = QPdfWriter(path)
     writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
-    writer.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout.Unit.Millimeter)
+    writer.setPageMargins(_MARGINS, QPageLayout.Unit.Millimeter)
     writer.setResolution(300)
-    document.print_(writer)
+    print_sheet(document, writer)
 
 
 def applique_pieces(document: Document) -> list[ShapeElement]:
@@ -186,10 +202,10 @@ class WorksheetDialog(QDialog):
 
     def _print(self) -> None:
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-        printer.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout.Unit.Millimeter)
+        printer.setPageMargins(_MARGINS, QPageLayout.Unit.Millimeter)
         dialog = QPrintDialog(printer, self)
         if dialog.exec():
-            self.sheet.print_(printer)
+            print_sheet(self.sheet, printer)
 
     def _save_pdf(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
