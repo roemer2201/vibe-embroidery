@@ -323,3 +323,15 @@ def test_tiny_differences_never_cause_long_stitches(rng):
         shaken = Polygon(outline + rng.normal(0.0, 1e-4, outline.shape))
         for run in satin_polygon(shaken, SatinParams()):
             assert np.hypot(*np.diff(run, axis=0).T).max() <= 1.08 * SatinParams().max_width
+
+
+def test_fabric_that_is_cut_already_needs_only_one_stop():
+    piece = shape(box(-20, -20, 20, 20), kind=StitchType.APPLIQUE, trim_in_place=False)
+    plan = Planner().plan(Document().add([piece]))
+    placement, cover = plan.colour_blocks
+    assert (placement.role, cover.role) == (Role.PLACEMENT, Role.COVER)
+    assert not placement.thread.same_colour(cover.thread)
+    # The tack-down line is still there, but sewn in the colour of the border.
+    assert cover.last_step > cover.first_step
+    tackdown = plan.steps[cover.first_step].run.points
+    assert np.abs(tackdown).max() == pytest.approx(19.2, abs=0.3)

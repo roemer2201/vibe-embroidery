@@ -1,6 +1,7 @@
 """Dialogs: pictures, monograms, export, worksheet, settings, overview."""
 
 import re
+from dataclasses import replace
 
 import pytest
 from PIL import Image, ImageDraw
@@ -353,6 +354,14 @@ def test_worksheet_lists_the_steps(qtbot, dialogs, tmp_path):
     dialogs.question, dialogs.save = Button.Yes, tmp_path / "template"
     dialog._save_template()
     assert "<svg" in (tmp_path / "template.svg").read_text(encoding="utf-8")
+
+
+def test_worksheet_for_fabric_that_is_cut_already(dialogs):
+    piece = square(size=60, kind=StitchType.APPLIQUE, name="Red")
+    piece = replace(piece, settings=replace(piece.settings, trim_in_place=False))
+    document = Document(name="x").add([piece])
+    html = worksheet_html(document, Planner().plan(document))
+    assert re.findall(r"Stop\. (\w+)", html) == ["Lay"]
 
 
 def test_worksheet_without_appliques(dialogs):

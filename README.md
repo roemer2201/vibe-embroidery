@@ -28,7 +28,8 @@ Entwickelt wurde die Anwendung für die Janome Memory Craft 550E, die gängigen 
 ## Installation
 
 Fertige Pakete entstehen bei jeder Änderung automatisch. Sie liegen auf GitHub unter **Actions**, beim
-neuesten erfolgreichen Lauf, im Abschnitt **Artifacts**. Veröffentlichte Versionen stehen unter **Releases**.
+neuesten erfolgreichen Lauf, im Abschnitt **Artifacts** (14 Tage lang, Anmeldung bei GitHub nötig).
+Veröffentlichte Versionen stehen unter **Releases**.
 
 ### Ubuntu 24.04 oder neuer
 

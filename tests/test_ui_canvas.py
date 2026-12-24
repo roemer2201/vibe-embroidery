@@ -94,9 +94,10 @@ def test_corner_resizes_proportionally(canvas, qtbot):
     canvas._session.select([element(canvas, "a").id])
     bounds = element(canvas, "a").bounds
     corner = canvas._handle_points(bounds)["se"].toPoint()
-    drag(qtbot, canvas, corner, corner + QPoint(round(10 * canvas.scale), 0))
+    pixels = round(10 * canvas.scale)
+    drag(qtbot, canvas, corner, corner + QPoint(pixels, 0))
     changed = element(canvas, "a").bounds
-    assert changed.width == pytest.approx(30, abs=0.4)
+    assert changed.width == pytest.approx(20 + pixels / canvas.scale)
     assert changed.height == pytest.approx(changed.width)
     assert (changed.min_x, changed.min_y) == pytest.approx((bounds.min_x, bounds.min_y))
 
@@ -105,9 +106,10 @@ def test_side_and_modifiers_when_resizing(canvas, qtbot):
     canvas._session.select([element(canvas, "a").id])
     handles = canvas._handle_points(element(canvas, "a").bounds)
     east = handles["e"].toPoint()
-    drag(qtbot, canvas, east, east + QPoint(round(5 * canvas.scale), 0), CTRL)
+    pixels = round(5 * canvas.scale)
+    drag(qtbot, canvas, east, east + QPoint(pixels, 0), CTRL)
     changed = element(canvas, "a").bounds
-    assert changed.width == pytest.approx(30, abs=0.5)  # both sides move
+    assert changed.width == pytest.approx(20 + 2 * pixels / canvas.scale)  # both sides move
     assert changed.height == pytest.approx(20)
     assert changed.centre == pytest.approx((-40, 0), abs=1e-6)
 
