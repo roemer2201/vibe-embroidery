@@ -20,7 +20,6 @@ import numpy as np
 import shapely
 from shapely.errors import ShapelyError
 from shapely.geometry import mapping, shape
-from shapely.geometry.base import BaseGeometry
 
 from vibe_embroidery.core.document import DEFAULT_BACKGROUND, Document, Group
 from vibe_embroidery.core.elements import (
@@ -61,7 +60,7 @@ def document_to_dict(document: Document) -> dict[str, Any]:
                 "id": g.id,
                 "name": g.name,
                 "recipe": dict(g.recipe) if g.recipe is not None else None,
-                "matrix": np.round(g.matrix, 9).tolist(),
+                "matrix": g.matrix.tolist(),
             }
             for g in document.groups.values()
         ],
@@ -147,7 +146,8 @@ def _element_to_dict(element: Element) -> dict[str, Any]:
             **common,
             "settings": settings_to_dict(element.settings),
             "patch": element.patch,
-            "geometry": _geometry_to_dict(element.geometry),
+            # Even tiny changes to an outline can change the satin path on reload.
+            "geometry": mapping(element.geometry),
         }
     return {
         "kind": "stitches",
@@ -156,7 +156,7 @@ def _element_to_dict(element: Element) -> dict[str, Any]:
             {
                 "lead": r.lead.value,
                 "stop": r.stop,
-                "points": np.round(r.points, 4).ravel().tolist(),
+                "points": r.points.ravel().tolist(),
             }
             for r in element.runs
         ],
@@ -192,16 +192,6 @@ def _element_from_dict(data: Mapping[str, Any]) -> Element:
             raise ValueError("empty stitch run or invalid coordinates")
         return StitchElement(runs=runs, **common)
     raise ProjectError("unknown kind of element: {kind}", kind=data["kind"])
-
-
-def _geometry_to_dict(geometry: BaseGeometry) -> dict[str, Any]:
-    def rounded(value: Any) -> Any:
-        if isinstance(value, (tuple, list)):
-            return [rounded(v) for v in value]
-        return round(float(value), 5)
-
-    data = mapping(geometry)
-    return {"type": data["type"], "coordinates": rounded(data["coordinates"])}
 
 
 def thread_to_dict(thread: Thread) -> dict[str, str]:

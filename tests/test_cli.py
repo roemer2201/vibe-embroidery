@@ -2,7 +2,9 @@
 
 import json
 import re
+from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
@@ -51,6 +53,17 @@ def test_picture_as_applique(tmp_path, picture, capsys):
     width = float(re.search(r"\((\d+) x \d+ mm\)", drawing).group(1))
     assert width == pytest.approx(80, abs=1.1)
     assert "single colour" in capsys.readouterr().err
+
+
+def test_reopening_applique_project_keeps_the_stitch_plan(tmp_path):
+    source = Path(__file__).resolve().parents[1] / "examples" / "segelboot.svg"
+    project = str(tmp_path / "boat.vemb")
+    first, second = tmp_path / "first.jef", tmp_path / "second.jef"
+    assert main(["picture", str(source), project, str(first), "--applique", "--width", "80"]) == 0
+    assert main(["convert", project, str(second)]) == 0
+    before, after = read_design(first).plan, read_design(second).plan
+    np.testing.assert_array_equal(before.flat.xy, after.flat.xy)
+    np.testing.assert_array_equal(before.flat.block, after.flat.block)
 
 
 def test_line_drawing(tmp_path, capsys):

@@ -111,22 +111,25 @@ def test_document_is_not_changed_by_editing(document):
 
 
 def test_project_round_trip(document, tmp_path):
+    document = document.transform(ids(document), rotation(23.4567))
     path = tmp_path / "demo.vemb"
     save_project(document, path)
     again = load_project(path)
     assert (again.name, again.hoop_id, again.fabric_id) == ("Demo", "RE28b", "fleece")
     assert ids(again) == ids(document)
     assert dict(next(iter(again.groups.values())).recipe) == {"text": "ABC"}
+    for key, group in document.groups.items():
+        np.testing.assert_array_equal(group.matrix, again.groups[key].matrix)
     for old, new in zip(document.elements, again.elements, strict=True):
         assert old.thread == new.thread
         if isinstance(old, ShapeElement):
             assert old.settings == new.settings
-            assert old.geometry.equals_exact(new.geometry, 1e-4)
+            assert old.geometry.equals_exact(new.geometry, 0)
         else:
             assert isinstance(new, StitchElement)
             for r1, r2 in zip(old.runs, new.runs, strict=True):
                 assert r1.lead is r2.lead
-                assert np.allclose(r1.points, r2.points, atol=1e-4)
+                np.testing.assert_array_equal(r1.points, r2.points)
 
 
 @pytest.mark.parametrize(
