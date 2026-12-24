@@ -132,6 +132,7 @@ def test_lists(what, capsys):
         (["monogram", "AB", "x.jef", "--layout", "round"], "three letters"),
         (["monogram", "AB", "x.xyz"], "unsupported output type"),
         (["monogram", "AB", "x.svg"], "no appliques"),
+        (["monogram", "AB", "missing/sheet.pdf"], "sheet.pdf"),
         (["monogram", "AB", "x.jef", "--font", "nonsense"], "unknown font"),
     ],
 )

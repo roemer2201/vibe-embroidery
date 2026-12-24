@@ -12,6 +12,7 @@ from shapely import affinity
 from shapely.geometry import Polygon
 
 from vibe_embroidery.core.elements import ShapeElement
+from vibe_embroidery.core.files import write_atomically
 
 _MARGIN = 5.0
 _GAP = 8.0
@@ -53,7 +54,7 @@ def cutting_template(pieces: Sequence[ShapeElement], mirrored: bool = False) -> 
 def write_cutting_template(
     pieces: Sequence[ShapeElement], path: str | Path, mirrored: bool = False
 ) -> None:
-    Path(path).write_text(cutting_template(pieces, mirrored), encoding="utf-8")
+    write_atomically(path, cutting_template(pieces, mirrored).encode("utf-8"))
 
 
 def _path(geometry: shapely.Geometry) -> str:

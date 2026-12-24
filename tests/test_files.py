@@ -59,6 +59,15 @@ def test_file_systems_without_permissions(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(os.name != "posix", reason="permissions exist only on Unix")
+def test_saving_does_not_make_a_private_project_public(tmp_path):
+    path = tmp_path / "private.vemb"
+    path.write_bytes(b"old")
+    path.chmod(0o600)
+    write_atomically(path, b"new")
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.skipif(os.name != "posix", reason="permissions exist only on Unix")
 def test_files_have_ordinary_permissions(tmp_path):
     before = os.umask(0o022)
     try:

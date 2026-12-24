@@ -191,7 +191,12 @@ class ExportDialog(QDialog):
     def _refresh(self) -> None:
         self.dst_hint.setVisible(self.dst.isChecked())
         self.hoop_box.setVisible(self.jef.isChecked())
-        path = self.path
+        try:
+            path = self.path
+        except OSError as error:
+            self.target.setText(error_text(error))
+            self.save_button.setEnabled(False)
+            return
         self.target.setText(str(path))
         hoop, bounds = self._document.hoop, self._plan.bounds
         inside = hoop.fits(*bounds.required_field(centre=False))
@@ -249,6 +254,16 @@ class ExportDialog(QDialog):
         )
 
     def accept(self) -> None:
+        if not self.save_button.isEnabled():
+            return
+        try:
+            self._save()
+        except (OSError, FormatError) as error:
+            QMessageBox.warning(
+                self, APP_NAME, tr("The file could not be saved.") + "\n\n" + error_text(error)
+            )
+
+    def _save(self) -> None:
         path = self.path
         if path.exists():
             button = QMessageBox.StandardButton
@@ -261,16 +276,12 @@ class ExportDialog(QDialog):
             )
             if answer != button.Yes:
                 return
-        try:
-            root = self.place.value
-            if isinstance(root, Path):
-                machine_folder(root, create=True)
-            report = write_design(self._plan, path, self.options())
-        except (OSError, FormatError) as error:
-            QMessageBox.warning(
-                self, APP_NAME, tr("The file could not be saved.") + "\n\n" + error_text(error)
-            )
-            return
+        root = self.place.value
+        if isinstance(root, Path):
+            if not any(drive.root == root for drive in removable_drives()):
+                raise OSError(tr("The USB stick is no longer available."))
+            machine_folder(root, create=True)
+        report = write_design(self._plan, path, self.options())
         self.written = path
         self._config.last_export_format = "jef" if self.jef.isChecked() else "dst"
         self._config.export_trims = self.trims.isChecked()

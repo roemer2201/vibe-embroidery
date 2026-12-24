@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import os
 import re
-import tempfile
+import secrets
 from pathlib import Path
 
 
@@ -18,21 +18,22 @@ def safe_name(name: str, fallback: str = "design") -> str:
 def write_atomically(path: str | os.PathLike[str], data: bytes) -> None:
     """Write a file completely or not at all."""
     target = Path(path)
-    handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=".vemb-", suffix=".tmp")
+    # Let the OS apply the umask at creation time. Temporarily clearing it would
+    # affect all worker threads. Never make a private project readable by others.
+    mode = 0o666
+    if os.name == "posix":
+        with contextlib.suppress(FileNotFoundError):
+            mode &= target.stat().st_mode
+    temporary = target.parent / f".vemb-{secrets.token_hex(16)}.tmp"
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
+    handle = os.open(temporary, flags, mode)
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(data)
             stream.flush()
             # USB sticks are often pulled out right after saving.
             os.fsync(stream.fileno())
-        if os.name == "posix":
-            # Temporary files are private; give the result ordinary permissions. FAT, the
-            # file system of USB sticks, knows no permissions and may refuse this.
-            umask = os.umask(0)
-            os.umask(umask)
-            with contextlib.suppress(OSError):
-                os.chmod(temporary, 0o666 & ~umask)
         os.replace(temporary, target)
     except BaseException:
-        Path(temporary).unlink(missing_ok=True)
+        temporary.unlink(missing_ok=True)
         raise

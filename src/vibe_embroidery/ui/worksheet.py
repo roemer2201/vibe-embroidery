@@ -5,7 +5,7 @@ from __future__ import annotations
 from html import escape
 from pathlib import Path
 
-from PySide6.QtCore import QMarginsF, QSizeF, Qt, QUrl
+from PySide6.QtCore import QIODevice, QMarginsF, QSaveFile, QSizeF, Qt, QUrl
 from PySide6.QtGui import QImage, QPageLayout, QPageSize, QPainter, QPdfWriter, QTextDocument
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
@@ -150,11 +150,17 @@ def print_sheet(document: QTextDocument, device: QPdfWriter | QPrinter) -> None:
 
 def save_pdf(document: QTextDocument, path: str) -> None:
     """Write a PDF file in A4 format."""
-    writer = QPdfWriter(path)
+    target = QSaveFile(path)
+    if not target.open(QIODevice.OpenModeFlag.WriteOnly):
+        raise OSError(f"{path}: {target.errorString()}")
+    writer = QPdfWriter(target)
     writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
     writer.setPageMargins(_MARGINS, QPageLayout.Unit.Millimeter)
     writer.setResolution(300)
     print_sheet(document, writer)
+    del writer  # finish the PDF before committing its output device
+    if not target.size() or not target.commit():
+        raise OSError(f"{path}: {target.errorString()}")
 
 
 def applique_pieces(document: Document) -> list[ShapeElement]:
@@ -212,7 +218,12 @@ class WorksheetDialog(QDialog):
             self, tr("Save as PDF"), self._file_name(".pdf"), "PDF (*.pdf)"
         )
         if path:
-            save_pdf(self.sheet, path if path.lower().endswith(".pdf") else path + ".pdf")
+            try:
+                save_pdf(self.sheet, path if path.lower().endswith(".pdf") else path + ".pdf")
+            except OSError as error:
+                QMessageBox.warning(
+                    self, APP_NAME, tr("The file could not be saved.") + f"\n\n{error}"
+                )
 
     def _save_template(self) -> None:
         save_template(self._document, self._file_name("-template.svg"), self)

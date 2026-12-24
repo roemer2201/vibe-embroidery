@@ -68,6 +68,7 @@
   "The code for the hoop {hoop} is not publicly documented. The file will name the hoop {other}, which is large enough for this design.": "Der Code für den Rahmen {hoop} ist nicht öffentlich dokumentiert. In der Datei steht der Rahmen {other}, der für dieses Motiv groß genug ist.",
   "The JEF code for the hoop {hoop} is not publicly documented. The machine may not show the file. Open a JEF file that was made for this hoop to read the code from it, or use DST.": "Der JEF-Code für den Rahmen {hoop} ist nicht öffentlich dokumentiert. Möglicherweise zeigt die Maschine die Datei nicht an. Lies den Code aus einer JEF-Datei, die für diesen Rahmen erstellt wurde, oder verwende DST.",
   "The file could not be saved.": "Die Datei konnte nicht gespeichert werden.",
+  "The USB stick is no longer available.": "Der USB-Stick ist nicht mehr verfügbar.",
   "Convert picture: {name}": "Bild umwandeln: {name}",
   "Areas: logo, clip art, graphic": "Flächen: Logo, Clipart, Grafik",
   "Lines: line drawing": "Linien: Strichzeichnung",

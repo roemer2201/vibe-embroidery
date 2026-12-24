@@ -296,6 +296,17 @@ def test_export_to_a_usb_stick(qtbot, dialogs, tmp_path, monkeypatch):
     assert dialog.written.exists()
 
 
+def test_export_does_not_save_locally_after_usb_removal(qtbot, dialogs, tmp_path, monkeypatch):
+    drives = [Drive(tmp_path, "STICK")]
+    monkeypatch.setattr(export_dialog, "removable_drives", lambda: drives)
+    dialog = make_export(qtbot, [square()], Config())
+    drives.clear()  # the mount directory still exists
+    dialog.accept()
+    assert dialog.written is None
+    assert not (tmp_path / "EMB").exists()
+    assert "USB stick" in dialogs.messages[0]
+
+
 def test_hoop_code_is_explained_and_learned(qtbot, dialogs, tmp_path):
     tall = [square(0, -110), square(0, 110)]
     config = Config(last_directory=str(tmp_path))
@@ -399,6 +410,17 @@ def test_worksheet_uses_the_whole_page(dialogs, tmp_path):
     save_pdf(worksheet(document, Planner().plan(document)), str(tmp_path / "sheet.pdf"))
     content = (tmp_path / "sheet.pdf").read_bytes()
     assert len(re.findall(rb"/Type\s*/Page\b", content)) == 1
+
+
+def test_pdf_export_reports_missing_folder(qtbot, dialogs, tmp_path):
+    document = Document(name="x").add([square()])
+    dialog = WorksheetDialog(document, Planner().plan(document), str(tmp_path))
+    qtbot.addWidget(dialog)
+    dialogs.save = tmp_path / "missing" / "sheet.pdf"
+    dialog._save_pdf()
+    assert "could not be saved" in dialogs.messages[0]
+    assert "sheet.pdf" in dialogs.messages[0]
+    assert not dialogs.save.exists()
 
 
 def test_worksheet_for_fabric_that_is_cut_already(dialogs):

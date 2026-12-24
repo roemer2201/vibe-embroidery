@@ -73,9 +73,13 @@ def machine_folder(root: Path, create: bool = False) -> Path:
     for name in MACHINE_FOLDER:
         existing = None
         if folder.is_dir():
-            entries = (e for e in os.scandir(folder) if e.is_dir())
-            existing = next((e.name for e in entries if e.name.lower() == name.lower()), None)
+            with os.scandir(folder) as entries:
+                existing = next(
+                    (e.name for e in entries if e.name.lower() == name.lower() and e.is_dir()),
+                    None,
+                )
         folder = folder / (existing or name)
-    if create:
-        folder.mkdir(parents=True, exist_ok=True)
+        if create:
+            # Never recreate a missing mount point on the local disk.
+            folder.mkdir(exist_ok=True)
     return folder
