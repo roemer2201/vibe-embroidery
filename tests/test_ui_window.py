@@ -102,6 +102,27 @@ def test_quick_changes_of_one_kind_become_one_step(session):
     assert session.document.elements[0].thread is RED
 
 
+def test_undo_stops_at_saved_document(session, tmp_path):
+    item = square()
+    session.open(Document().add([item]))
+    session.edit("colour", lambda d: d.recolour([item.id], BLUE), merge="colour")
+    session.mark_saved(tmp_path / "demo.vemb")
+    session.edit("colour", lambda d: d.recolour([item.id], BLACK), merge="colour")
+    session.undo()
+    assert not session.modified
+    assert session.document.elements[0].thread is BLUE
+
+
+def test_edits_on_different_selections_are_separate(session):
+    a, b = square(), square(30)
+    session.open(Document().add([a, b]))
+    for item in (a, b):
+        session.select([item.id])
+        session.edit("colour", lambda d: d.recolour(session.selection, BLUE), merge="colour")
+    session.undo()
+    assert [e.thread for e in session.document.elements] == [BLUE, RED]
+
+
 def test_selection_is_limited_to_existing_elements(session):
     item = square()
     session.change("add", session.document.add([item]), [item.id, "unknown"])
@@ -194,6 +215,17 @@ def test_unsaved_changes_are_not_lost_silently(window, dialogs):
     assert not window.session.document.elements
 
 
+def test_deleting_last_saved_part_still_requires_confirmation(window, dialogs, tmp_path):
+    window.add_elements([square()], "design", "add")
+    dialogs.save = tmp_path / "demo.vemb"
+    assert window.save()
+    window.delete()
+    dialogs.question = Button.Cancel
+    window.new()
+    assert window.session.modified
+    assert window.session.path == dialogs.save
+
+
 def test_insert_combines_designs(window, qtbot, sample_plan, tmp_path):
     window.add_elements([square()], "first", "add")
     write_design(sample_plan, tmp_path / "more.jef")
@@ -224,6 +256,17 @@ def test_dropped_files(window, qtbot, sample_plan, tmp_path):
         paths.append(str(tmp_path / name))
     window.open_files(paths)
     assert [g.name for g in window.session.document.groups.values()] == ["a", "b"]
+
+
+def test_cancel_open_cancels_the_whole_drop(window, dialogs, sample_plan, tmp_path):
+    window.add_elements([square()], "original", "add")
+    before = window.session.document
+    paths = [tmp_path / "one.jef", tmp_path / "two.dst"]
+    for path in paths:
+        write_design(sample_plan, path)
+    dialogs.question = Button.Cancel
+    window.open_files([str(path) for path in paths])
+    assert window.session.document is before
 
 
 def test_editing_commands(window, qtbot):

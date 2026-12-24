@@ -51,6 +51,7 @@ from vibe_embroidery.imaging.lineart import (
     trace_lines,
 )
 from vibe_embroidery.imaging.loader import Picture, crop_margins, load_picture
+from vibe_embroidery.imaging.segment import MAX_COLOURS
 from vibe_embroidery.ui import names
 from vibe_embroidery.ui.i18n import tr
 from vibe_embroidery.ui.icons import swatch
@@ -158,7 +159,7 @@ class ImageDialog(QDialog):
         self._show_picture()
 
         self.colours = QSpinBox()
-        self.colours.setRange(1, 24)
+        self.colours.setRange(1, MAX_COLOURS)
         self.colours.setSpecialValueText(tr("Automatic"))
         self.colours.setValue(1)
         self.smoothing = Choice(
@@ -311,6 +312,7 @@ class ImageDialog(QDialog):
         for row in self._rows:
             row.use.set_value(self._proposal(row.area))
         self._show_mode()
+        self._show_colours()
         self._soon()
 
     def _line_style_changed(self) -> None:
@@ -319,6 +321,7 @@ class ImageDialog(QDialog):
 
     def _line_thread_chosen(self) -> None:
         self._line_thread_fixed = True
+        self._show_colours()
         self._soon()
 
     def _resized(self, by_width: bool) -> None:
@@ -366,8 +369,10 @@ class ImageDialog(QDialog):
         self._build()
 
     def _trace_failed(self, message: str) -> None:
-        self.figures.setText(message)
-        self._preview_changed()
+        self._tracing = None
+        self._build_timer.stop()
+        self.colour_view.set_image(QImage())
+        self.preview.clear_with_error(message)
 
     def _proposal(self, area: ColourArea) -> Use:
         if area.use is Use.SKIP:
@@ -493,6 +498,8 @@ class ImageDialog(QDialog):
         self.ok_button.setEnabled(not self.busy and self.preview.ready and filled)
         if self.busy:
             self.figures.setText(tr("Computing stitches..."))
+        elif self.preview.error:
+            self.figures.setText(self.preview.error)
         elif result is not None and filled:
             self.figures.setText(summary(result.plan.stats))
         else:

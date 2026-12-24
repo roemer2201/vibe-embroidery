@@ -30,6 +30,7 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("Settings"))
         self._config = config
+        self._original_codes = dict(config.hoop_codes)
         self.language = Choice([("", tr("Like the system")), *LANGUAGES.items()])
         self.language.set_value(config.language)
         themes = {"auto": "Like the system", "light": "Light theme", "dark": "Dark theme"}
@@ -130,3 +131,7 @@ class SettingsDialog(QDialog):
         self._config.hoop_id = str(self.hoop.value)
         self._config.fabric_id = str(self.fabric.value)
         super().accept()
+
+    def reject(self) -> None:
+        self._config.hoop_codes = self._original_codes
+        super().reject()

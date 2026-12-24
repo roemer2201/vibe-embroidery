@@ -120,6 +120,7 @@ class MonogramDialog(QDialog):
         self.system.setChecked(bool(external))
         self._fill_fonts()
         self.system.toggled.connect(self._fill_fonts)
+        self.system.toggled.connect(self._changed)
         for choice in (self.layout_choice, self.style_choice, self.frame, self.frame_style):
             choice.chosen.connect(self._changed)
         self.font_choice.chosen.connect(self._changed)

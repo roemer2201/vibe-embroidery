@@ -96,6 +96,7 @@ class Session(QObject):
     def mark_saved(self, path: Path) -> None:
         self.path = path
         self._saved = self.document
+        self._merge = ("", 0.0)
         self.history_changed.emit()
 
     def stop(self) -> None:
@@ -139,6 +140,7 @@ class Session(QObject):
     def select(self, ids: Iterable[str]) -> None:
         chosen = frozenset(ids) & {e.id for e in self.document.elements}
         if chosen != self.selection:
+            self._merge = ("", 0.0)
             current = self._history[self._position]
             self._history[self._position] = replace(current, selection=chosen)
             self.selection_changed.emit()

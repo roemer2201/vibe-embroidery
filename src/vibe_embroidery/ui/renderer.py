@@ -257,11 +257,13 @@ def render_image(
     return image
 
 
-def fit_rect(content: QRectF, view: QSize, margin: float) -> tuple[float, QPointF]:
+def fit_rect(
+    content: QRectF, view: QSize, margin: float, max_scale: float = math.inf
+) -> tuple[float, QPointF]:
     """Scale and offset that show ``content`` centred in a view."""
     width, height = max(content.width(), 1.0), max(content.height(), 1.0)
     scale = min((view.width() - 2 * margin) / width, (view.height() - 2 * margin) / height)
-    scale = max(scale, 0.05)
+    scale = min(max_scale, max(scale, 0.05))
     centre = content.center()
     offset = QPointF(view.width() / 2 - centre.x() * scale, view.height() / 2 - centre.y() * scale)
     return scale, offset

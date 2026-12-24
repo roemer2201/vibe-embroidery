@@ -6,6 +6,7 @@ The Memory Craft 550E reads designs from the folder EMB/Embf (see docs/PLANUNG.m
 from __future__ import annotations
 
 import os
+import re
 import string
 import sys
 from dataclasses import dataclass
@@ -40,8 +41,8 @@ def _linux_drives(mounts: Path = Path("/proc/self/mounts")) -> list[Drive]:
         if len(fields) < 3:
             continue
         # Blanks and similar characters are written as octal numbers.
-        place = fields[1].encode("latin-1", "replace").decode("unicode_escape")
-        root = Path(place.encode("latin-1", "replace").decode("utf-8", "replace"))
+        place = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), fields[1])
+        root = Path(place)
         parts = root.parts
         if parts[1:2] == ("media",) or parts[1:3] == ("run", "media"):
             drives.append(Drive(root, root.name))

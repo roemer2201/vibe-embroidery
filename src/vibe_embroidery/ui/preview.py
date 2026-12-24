@@ -85,6 +85,13 @@ class StitchPreview(QWidget):
         self._worker.stop()
         self._redraw.stop()
 
+    def clear_with_error(self, message: str) -> None:
+        """Invalidate the last preview if preparing its replacement failed."""
+        self._worker.cancel()
+        self._redraw.cancel()
+        self.result = None
+        self._failed(message)
+
     def _arrived(self, result: Result) -> None:
         self.result = result
         if result.image.size() != self._pixels():

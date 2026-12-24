@@ -470,7 +470,7 @@ class MainWindow(QMainWindow):
 
     def confirm_discard(self) -> bool:
         """Offer to save changes. False means that the user wants to stay."""
-        if not self.session.modified or not self.session.document.elements:
+        if not self.session.modified:
             return True
         button = QMessageBox.StandardButton
         answer = QMessageBox.question(
@@ -507,7 +507,8 @@ class MainWindow(QMainWindow):
         for index, path in enumerate(paths):
             # Pictures are always added to the open design.
             if index == 0 and Path(path).suffix.lower() not in PICTURES:
-                self.open_file(Path(path))
+                if not self.open_file(Path(path)):
+                    return  # do not insert the other files into the previous design
             else:
                 self.insert_file(Path(path))
 

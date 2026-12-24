@@ -201,8 +201,7 @@ class Canvas(QWidget):
         self._fitted = False
 
     def _show(self, area: QRectF, margin: float) -> None:
-        self._scale, self._offset = fit_rect(area, self.size(), margin)
-        self._scale = min(self._scale, _MAX_SCALE)
+        self._scale, self._offset = fit_rect(area, self.size(), margin, _MAX_SCALE)
         self._refresh()
 
     def zoom(self, factor: float, centre: QPointF | None = None) -> None:

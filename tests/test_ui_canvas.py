@@ -74,6 +74,13 @@ def test_topmost_element_is_found(canvas, window):
     assert canvas.element_at(canvas.to_screen(0, 0)) is None
 
 
+def test_fit_tiny_selection_keeps_it_centred_at_the_zoom_limit(canvas, window):
+    window.add_elements([square(50, -20, size=1)], "dot", "add")
+    canvas.fit_design()
+    centre = canvas.to_screen(50, -20)
+    assert centre == QPointF(canvas.width() / 2, canvas.height() / 2)
+
+
 def test_drag_moves(canvas, qtbot):
     start = at(canvas, -40, 0)
     drag(qtbot, canvas, start, start + QPoint(-40, 57), ALT)

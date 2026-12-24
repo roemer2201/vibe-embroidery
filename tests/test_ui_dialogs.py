@@ -20,7 +20,7 @@ from vibe_embroidery.imaging.graphics import Use
 from vibe_embroidery.imaging.lineart import LineStyle
 from vibe_embroidery.lettering.frames import FrameShape
 from vibe_embroidery.lettering.monogram import Layout, LetterStyle, MonogramSpec, spec_from_recipe
-from vibe_embroidery.ui import browser, export_dialog, main_window
+from vibe_embroidery.ui import browser, export_dialog, image_dialog, main_window
 from vibe_embroidery.ui.browser import BrowserDialog, embroidery_files
 from vibe_embroidery.ui.export_dialog import ExportDialog
 from vibe_embroidery.ui.image_dialog import ImageDialog
@@ -130,6 +130,29 @@ def test_leaving_out_everything_cannot_be_accepted(qtbot, dialogs, logo):
     dialog._decide()
     ready(qtbot, dialog)
     assert not dialog.ok_button.isEnabled()
+    dialog.reject()
+
+
+def test_failed_retrace_cannot_insert_the_previous_preview(qtbot, dialogs, drawing, monkeypatch):
+    dialog = ImageDialog(drawing, Document())
+    qtbot.addWidget(dialog)
+    ready(qtbot, dialog)
+    assert dialog.ok_button.isEnabled()
+
+    def fail(*_):
+        raise ValueError("tracing failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(image_dialog, "trace_lines", fail)
+        dialog._trace()
+        ready(qtbot, dialog)
+    assert not dialog.ok_button.isEnabled()
+    assert "tracing failed" in dialog.figures.text()
+    dialog.accept()
+    assert not dialog.result()
+    dialog._trace()
+    ready(qtbot, dialog)
+    assert dialog.ok_button.isEnabled()
     dialog.reject()
 
 
@@ -297,6 +320,14 @@ def test_export_warns_about_a_position_outside_of_the_hoop(qtbot, dialogs):
     assert dialog.outside.isVisibleTo(dialog)
 
 
+def test_jef_hoop_note_follows_centring(qtbot, dialogs):
+    dialog = make_export(qtbot, [square(0, -120)], Config(), "RE28b")
+    assert "large enough" in dialog.hoop_note.text()
+    dialog.centre.setChecked(False)
+    assert "large enough" not in dialog.hoop_note.text()
+    assert "not publicly documented" in dialog.hoop_note.text()
+
+
 def test_small_design_in_a_large_hoop(qtbot, dialogs):
     dialog = make_export(qtbot, [square()], Config(), "RE36b")
     assert "large enough" in dialog.hoop_note.text()
@@ -322,9 +353,11 @@ def test_drives_from_the_mount_table(tmp_path):
         "/dev/sda1 / ext4 rw 0 0\n"
         "/dev/sdb1 /media/me/MY\\040STICK vfat rw 0 0\n"
         "/dev/sdc1 /run/media/me/CARD vfat rw 0 0\n"
-        "broken\n"
+        "/dev/sdd1 /media/me/Gr\u00fc\u00dfe\\040Stick vfat rw 0 0\n"
+        "broken\n",
+        encoding="utf-8",
     )
-    assert [d.label for d in _linux_drives(table)] == ["CARD", "MY STICK"]
+    assert [d.label for d in _linux_drives(table)] == ["CARD", "Gr\u00fc\u00dfe Stick", "MY STICK"]
     assert _linux_drives(tmp_path / "missing") == []
 
 
@@ -401,6 +434,16 @@ def test_settings(qtbot, dialogs):
     dialog.accept()
     assert (config.theme, config.hoop_id) == ("dark", "RE36b")
     assert get_hoop(config.hoop_id).height == 360
+
+
+def test_cancelling_settings_restores_hoop_codes(qtbot, dialogs):
+    config = Config(hoop_codes={"RE28b": 29})
+    dialog = SettingsDialog(config)
+    qtbot.addWidget(dialog)
+    dialog._fill_codes("RE28b")
+    dialog.forget.click()
+    dialog.reject()
+    assert config.hoop_codes == {"RE28b": 29}
 
 
 def test_overview_of_a_folder(qtbot, dialogs, sample_plan, tmp_path):
