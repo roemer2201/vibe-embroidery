@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from PIL import Image
 from scipy import ndimage
-from shapely.geometry import MultiLineString
+from shapely.geometry import MultiLineString, Polygon
 from shapely.geometry.base import BaseGeometry
 
 from vibe_embroidery.core.elements import ShapeElement, StitchSettings, StitchType
@@ -138,6 +138,15 @@ def typical_width(ink: BaseGeometry) -> float:
     return 2.0 * ink.area / max(ink.length, 1e-9)
 
 
+def _is_junction(part: Polygon, area: Polygon, limit: float) -> bool:
+    """True for a thick spot where lines meet at a small angle: it is still a line.
+
+    A dot that stands on its own, or a really wide part, is meant as a solid area.
+    """
+    small = part.area < min(3.0 * limit**2, 0.5 * area.area)
+    return small and narrower_than(part, 1.6 * limit)
+
+
 def build_line_elements(
     tracing: LineTracing, thread: Thread, options: LineOptions
 ) -> list[ShapeElement]:
@@ -147,8 +156,11 @@ def build_line_elements(
     limit = options.thick_width or max(3.0, 1.9 * typical_width(tracing.ink))
     for area in polygons(tracing.ink, 0.05):
         body, narrow = split_by_width(area, limit)
-        if not body.is_empty:
-            solid.append(body)
+        parts = polygons(body)
+        real = [p for p in parts if not _is_junction(p, area, limit)]
+        if len(real) < len(parts):
+            narrow = area.difference(shapely.union_all(real))
+        solid.extend(real)
         if not narrow.is_empty:
             thin.append(narrow)
     elements = []

@@ -174,3 +174,18 @@ def drop_short(points: np.ndarray, minimum: float) -> np.ndarray:
         else:
             result = np.vstack([result, points[-1:]])
     return result
+
+
+def split_long(points: np.ndarray, limit: float) -> np.ndarray:
+    """Divide all stitches that are longer than ``limit`` into equal parts."""
+    size = np.hypot(*np.diff(points, axis=0).T)
+    if not (size > limit).any():
+        return points
+    result = [points[:1]]
+    for i, length in enumerate(size.tolist()):
+        if length > limit:
+            steps = np.linspace(0.0, 1.0, math.ceil(length / limit) + 1)[1:, None]
+            result.append(points[i] + steps * (points[i + 1] - points[i]))
+        else:
+            result.append(points[i + 1 : i + 2])
+    return np.concatenate(result)

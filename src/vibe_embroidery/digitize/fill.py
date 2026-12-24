@@ -11,7 +11,7 @@ import shapely
 from shapely import affinity
 from shapely.geometry import Polygon
 
-from vibe_embroidery.digitize.paths import EMPTY, dedupe, drop_short, run_stitches
+from vibe_embroidery.digitize.paths import EMPTY, dedupe, drop_short, run_stitches, split_long
 from vibe_embroidery.digitize.rowfield import ABOVE, BELOW, RowField
 
 Point = tuple[float, float]
@@ -246,20 +246,5 @@ def _cell_stitches(
             following.pop(0)
         else:
             current.pop()
-    return _split_long(np.array([p for line in lines for p in line]), 1.4 * length)
-
-
-def _split_long(points: np.ndarray, limit: float) -> np.ndarray:
-    """Divide stitches that became too long at the turns.
-
-    Where the area widens suddenly, the way to the next row follows its edge.
-    """
-    size = np.hypot(*np.diff(points, axis=0).T)
-    result = [points[:1]]
-    for i, length in enumerate(size.tolist()):
-        if length > limit:
-            steps = np.linspace(0.0, 1.0, math.ceil(length / limit) + 1)[1:, None]
-            result.append(points[i] + steps * (points[i + 1] - points[i]))
-        else:
-            result.append(points[i + 1 : i + 2])
-    return np.concatenate(result)
+    # Where the area widens suddenly, the way to the next row follows its edge.
+    return split_long(np.array([p for line in lines for p in line]), 1.4 * length)

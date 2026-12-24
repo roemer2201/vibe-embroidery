@@ -214,7 +214,7 @@ wants() {
 
 # Validate all settings before anything is created.
 check_prerequisites() {
-    local format changelog
+    local format changelog missing
     # The name becomes part of paths and of commands in the test container.
     [[ "${PKG_NAME}" =~ ^[a-z0-9][a-z0-9+.-]*$ ]] || die "invalid package name: ${PKG_NAME}"
     [ -n "${FORMATS// /}" ] || die "no formats selected"
@@ -246,6 +246,10 @@ check_prerequisites() {
         require_tool dh "package debhelper"
         if [ "${LINT}" = "yes" ]; then
             require_tool lintian "or use --no-lint"
+        fi
+        # Fail now and not after the bundle has been built.
+        if ! missing="$(cd -- "${PROJECT_ROOT}" && LC_ALL=C dpkg-checkbuilddeps 2>&1)"; then
+            die "packages are missing: ${missing##*: }"
         fi
         # The changelog is documentation for people. It is checked here, but
         # never written by this script.

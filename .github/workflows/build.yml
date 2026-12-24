@@ -68,7 +68,7 @@ jobs:
           pipx install "uv==${UV_VERSION}"
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
-            debhelper lintian libegl1 libgl1 libfontconfig1 libdbus-1-3 libcups2t64 \
+            build-essential debhelper lintian libegl1 libgl1 libfontconfig1 libdbus-1-3 libcups2t64 \
             libglib2.0-0t64 libwayland-client0 libwayland-cursor0 libwayland-egl1 \
             libx11-xcb1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
@@ -95,6 +95,12 @@ jobs:
         run: pipx install "uv==$Env:UV_VERSION"
       - name: Build and try the package
         run: packaging/build-windows.ps1
+      - name: Show the window in the log (temporary)
+        run: |
+          $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes("packaging/out/window-windows.png"))
+          for ($i = 0; $i -lt $text.Length; $i += 1000) {
+            Write-Output ("PNG:" + $text.Substring($i, [Math]::Min(1000, $text.Length - $i)))
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: windows

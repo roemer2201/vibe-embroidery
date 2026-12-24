@@ -390,3 +390,28 @@ def test_empty_page():
     options = LineOptions()
     tracing = trace_lines(draw(lambda pen, scale: None), 100.0, options)
     build_line_elements(tracing, tracing.thread, options)
+
+
+def test_places_where_lines_meet_are_not_solid():
+    """Leaves and twigs meet at small angles, which makes a thick spot."""
+
+    def twig(pen, scale):
+        for angle in (-14, 0, 14):
+            x, y = 80 * math.cos(math.radians(angle)), 80 * math.sin(math.radians(angle))
+            stroke(pen, scale, [(10, 50), (10 + x, 50 + y)], 1.5)
+
+    options = LineOptions()
+    tracing = trace_lines(draw(twig), 100.0, options)
+    kinds = {e.settings.stitch_type for e in build_line_elements(tracing, tracing.thread, options)}
+    assert kinds == {StitchType.RUN}
+
+
+def test_small_dots_on_a_line_stay_solid():
+    def eye(pen, scale):
+        stroke(pen, scale, [(10, 50), (90, 50)], 1.5)
+        disc(pen, scale, 50, 50, 3, BLACK)
+
+    options = LineOptions()
+    tracing = trace_lines(draw(eye), 100.0, options)
+    kinds = [e.settings.stitch_type for e in build_line_elements(tracing, tracing.thread, options)]
+    assert kinds == [StitchType.SATIN, StitchType.RUN]

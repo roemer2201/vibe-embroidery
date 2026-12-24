@@ -21,6 +21,7 @@ from vibe_embroidery.digitize.paths import (
     drop_short,
     points_at,
     run_stitches,
+    split_long,
 )
 from vibe_embroidery.digitize.strokes import (
     Cut,
@@ -84,7 +85,10 @@ def satin_polygon(
         return []
     route = _Route(parts, params, polygon)
     runs = route.sew(start if start is not None else end)
-    return [drop_short(run, 0.25) for run in runs if len(run) > 1]
+    # Within a column, stitches are divided so that no line forms (see _split). The way
+    # from one column to the next has no limit of its own.
+    limit = 1.08 * params.max_width
+    return [split_long(drop_short(run, 0.25), limit) for run in runs if len(run) > 1]
 
 
 def _single_stroke(polygon: Polygon) -> Decomposition | None:

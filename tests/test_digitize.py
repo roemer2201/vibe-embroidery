@@ -314,3 +314,12 @@ def test_reordering_appliques_changes_the_hidden_edge():
     swapped = planner.plan(document.reorder([upper.id, lower.id]))
     assert cover_length(swapped, lower, box(58, 34, 62, 56)) > 0.0
     assert cover_length(swapped, upper, box(28, 34, 32, 56)) == 0.0
+
+
+def test_tiny_differences_never_cause_long_stitches(rng):
+    """Systems round differently, which can change the way through a shape."""
+    outline = np.asarray(star(12).exterior.coords)[:-1]
+    for _ in range(12):
+        shaken = Polygon(outline + rng.normal(0.0, 1e-4, outline.shape))
+        for run in satin_polygon(shaken, SatinParams()):
+            assert np.hypot(*np.diff(run, axis=0).T).max() <= 1.08 * SatinParams().max_width
