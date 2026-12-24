@@ -150,15 +150,17 @@ def match_threads(colours: Sequence[RGB]) -> list[Thread]:
     result: list[Thread | None] = [None] * len(colours)
     used: dict[int, int] = {}
     # Best matches first, so the clearest assignments are never displaced.
-    for i in np.argsort(distance.min(axis=1), kind="stable"):
+    best = distance.min(axis=1)
+    for i in np.argsort(best, kind="stable"):
         for j in np.argsort(distance[i], kind="stable"):
+            # Compare every alternative with the best match, including the first
+            # available thread if several nearer ones are already in use.
+            if distance[i, j] > best[i] + 12.0:
+                break
             other = used.get(int(j))
             if other is None or tuple(colours[other]) == tuple(colours[i]):
                 used.setdefault(int(j), int(i))
                 result[i] = chart[int(j)]
-                break
-            # Accept a different thread only while it still resembles the colour.
-            if distance[i, j] + 12.0 < np.partition(distance[i], 1)[1]:
                 break
         if result[i] is None:
             result[i] = chart[int(np.argmin(distance[i]))]

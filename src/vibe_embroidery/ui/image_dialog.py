@@ -87,7 +87,7 @@ class ImageDialog(QDialog):
         self._cropped = crop_margins(self._original)
         self._tracing: Tracing | LineTracing | None = None
         self._rows: list[_Row] = []
-        self._decided: dict[RGB, ColourChoice] = {}
+        self._decided: dict[tuple[RGB, Use], ColourChoice] = {}
         self.elements: list[Element] = []
         self.name = path.stem
 
@@ -390,7 +390,8 @@ class ImageDialog(QDialog):
         self._rows = []
         whole = tracing.width * tracing.height
         for number, area in enumerate(tracing.areas):
-            decided = self._decided.get(area.rgb)
+            # The paper and an enclosed detail can have exactly the same RGB.
+            decided = self._decided.get((area.rgb, area.use))
             use = Choice((u, tr(text)) for u, text in names.USES.items())
             use.set_value(decided.use if decided else self._proposal(area))
             button = ThreadButton(decided.thread if decided else area.thread)
@@ -406,7 +407,7 @@ class ImageDialog(QDialog):
 
     def _decide(self) -> None:
         """The user changed a row."""
-        self._decided = {row.area.rgb: self._choice(row) for row in self._rows}
+        self._decided = {(row.area.rgb, row.area.use): self._choice(row) for row in self._rows}
         self._show_mode()
         self._show_colours()
         self._soon()

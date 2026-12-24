@@ -59,6 +59,14 @@ def test_equal_colours_share_a_thread():
     assert first == second
 
 
+def test_alternative_threads_do_not_stray_too_far_from_the_best_match():
+    shades = [(v, 10, 10) for v in range(10, 16)]
+    for shade, thread in zip(shades, match_threads(shades), strict=True):
+        lab = srgb_to_lab(np.array(shade))
+        best = ciede2000(lab, srgb_to_lab(np.array(nearest_thread(shade).rgb)))
+        assert ciede2000(lab, srgb_to_lab(np.array(thread.rgb))) <= best + 12.0
+
+
 def test_colour_parsing():
     assert Thread.from_hex("#ff8000").rgb == (255, 128, 0)
     assert Thread.from_hex("f80").rgb == (255, 136, 0)

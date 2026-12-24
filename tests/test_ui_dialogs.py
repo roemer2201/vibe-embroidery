@@ -107,6 +107,30 @@ def test_decisions_survive_a_new_size(qtbot, dialogs, logo):
     assert dialog.height_field.value() == pytest.approx(50, abs=0.1)
 
 
+def test_white_detail_does_not_turn_the_background_into_stitches(qtbot, dialogs, tmp_path):
+    image = Image.new("RGB", (200, 200), "white")
+    pen = ImageDraw.Draw(image)
+    pen.ellipse((20, 20, 180, 180), fill="red")
+    pen.ellipse((75, 75, 125, 125), fill="white")
+    path = tmp_path / "ring.png"
+    image.save(path)
+    dialog = ImageDialog(path, Document())
+    qtbot.addWidget(dialog)
+    ready(qtbot, dialog)
+    inside = next(
+        r for r in dialog._rows if r.area.rgb == (255, 255, 255) and r.area.use is Use.EMBROIDER
+    )
+    inside.thread_button.set_thread(BLUE)
+    dialog._decide()
+    dialog.width_field.setValue(60)
+    ready(qtbot, dialog)
+    background = next(r for r in dialog._rows if r.area.use is Use.SKIP)
+    assert background.use.value is Use.SKIP
+    assert background.thread_button.thread_colour != BLUE
+    assert any(r.thread_button.thread_colour == BLUE for r in dialog._rows)
+    dialog.reject()
+
+
 def test_line_drawing_is_recognised(qtbot, dialogs, drawing):
     dialog = ImageDialog(drawing, Document())
     qtbot.addWidget(dialog)
