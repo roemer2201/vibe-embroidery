@@ -80,7 +80,8 @@ def test_stops_survive_conversion(file_format):
     again = file_format.decode(data, "").plan
     assert [b.stitches for b in again.colour_blocks] == [2, 2, 2, 2]
     if file_format is JEF:
-        assert struct.unpack_from("<4I", data, 0x74) == (1, 0, 0, 2)
+        # Neighbouring entries differ, as in all files of Janome.
+        assert struct.unpack_from("<4I", data, 0x74) == (1, 0, 1, 2)
         assert [s.run.stop for s in again] == [False, True, True, False]
         assert [s.thread for s in again] == [s.thread for s in stopped_plan()]
 

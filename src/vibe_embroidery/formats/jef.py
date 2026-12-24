@@ -32,7 +32,6 @@ from datetime import datetime
 
 import pystitch
 from pystitch import EmbPattern
-from pystitch.EmbConstant import COLOR_CHANGE, COMMAND_MASK, STOP
 from pystitch.JefReader import read_jef_stitches
 
 from vibe_embroidery.core.hoops import HoopCodeChoice, choose_jef_code
@@ -102,20 +101,11 @@ def encode(plan: StitchPlan, options: WriteOptions) -> tuple[bytes, HoopCodeChoi
     """Create the content of a JEF file."""
     pattern = plan_to_pattern(plan, options)
     stream = io.BytesIO()
+    # For stops without a new thread, the library writes the colour 0 and the present
+    # colour by turns. Two equal entries in a row do not occur in files of Janome.
     # Machines cut the thread only after three empty jumps in a row.
     pystitch.write_jef(pattern, stream, {"trims": options.trims, "trim_at": 3})
     data = bytearray(stream.getvalue())
-
-    # pystitch alternates between index zero and the previous colour for
-    # successive stops. Keep every explicit pause distinct from a new thread.
-    if any(step.run.stop for step in plan):
-        slot = _HEADER_SIZE
-        for _, _, raw in pattern.stitches:
-            command = raw & COMMAND_MASK
-            if command in (COLOR_CHANGE, STOP):
-                slot += 4
-                if command == STOP:
-                    struct.pack_into("<I", data, slot, 0)
 
     width, height = plan.bounds.required_field(options.centre)
     if options.hoop_code is not None:
