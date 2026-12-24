@@ -418,6 +418,11 @@ def test_overview_of_a_folder(qtbot, dialogs, sample_plan, tmp_path):
     assert dialog.chosen == tmp_path / "b.jef"
 
 
+def test_overview_of_a_missing_folder(tmp_path):
+    assert embroidery_files(tmp_path / "gone", False) == []
+    assert embroidery_files(tmp_path / "gone", True) == []
+
+
 def test_overview_is_limited(monkeypatch, tmp_path):
     monkeypatch.setattr(browser, "_MOST", 3)
     for number in range(6):

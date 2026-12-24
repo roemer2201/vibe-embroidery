@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 from vibe_embroidery import APP_NAME
 from vibe_embroidery.core.document import Document
 from vibe_embroidery.core.elements import ShapeElement
+from vibe_embroidery.core.files import safe_name
 from vibe_embroidery.core.stitchplan import ColourBlock, Role, StitchPlan
 from vibe_embroidery.formats.cutting import write_cutting_template
 from vibe_embroidery.ui import names
@@ -181,7 +182,7 @@ class WorksheetDialog(QDialog):
         self.resize(760, 820)
 
     def _file_name(self, suffix: str) -> str:
-        return str(self._directory / f"{self._document.name or tr('Untitled')}{suffix}")
+        return str(self._directory / (safe_name(self._document.name, tr("Untitled")) + suffix))
 
     def _print(self) -> None:
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)

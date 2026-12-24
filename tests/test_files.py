@@ -5,7 +5,23 @@ import os
 import pytest
 
 from vibe_embroidery.core import files
-from vibe_embroidery.core.files import write_atomically
+from vibe_embroidery.core.files import safe_name, write_atomically
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Anna & Ben", "Anna & Ben"),
+        ("a/b\\c:d", "a_b_c_d"),
+        ("what?*", "what__"),
+        ("Gr\u00fc\u00dfe", "Gr\u00fc\u00dfe"),
+        (" .. ", "design"),
+        ("", "design"),
+    ],
+)
+def test_safe_names(name, expected):
+    assert safe_name(name) == expected
+    assert len(safe_name(name * 100)) <= 100
 
 
 def test_existing_files_are_replaced_completely(tmp_path):

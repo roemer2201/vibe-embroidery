@@ -40,10 +40,9 @@ _PATH = Qt.ItemDataRole.UserRole
 def embroidery_files(folder: Path, deep: bool) -> list[Path]:
     """All readable embroidery files, sorted by name."""
     extensions = {f.extension for f in FORMATS}
-    entries = folder.rglob("*") if deep else folder.iterdir()
     found = []
     try:
-        for path in entries:
+        for path in folder.rglob("*") if deep else folder.iterdir():
             if path.suffix.lower() in extensions and path.is_file():
                 found.append(path)
                 if len(found) >= _MOST:

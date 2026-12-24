@@ -39,6 +39,7 @@ from vibe_embroidery.core.elements import (
     scaling,
     translation,
 )
+from vibe_embroidery.core.files import safe_name
 from vibe_embroidery.core.hoops import smallest_hoop
 from vibe_embroidery.core.project_io import EXTENSION, ProjectError, load_project, save_project
 from vibe_embroidery.digitize.planner import Planner
@@ -449,6 +450,11 @@ class MainWindow(QMainWindow):
     def _start_directory(self) -> str:
         return self.config.last_directory or str(Path.home())
 
+    def _proposal(self, ending: str) -> Path:
+        """Where to save something that belongs to the open design."""
+        name = safe_name(self.session.document.name, tr("Untitled"))
+        return Path(self._start_directory()) / f"{name}{ending}"
+
     def remember(self, path: Path, recent: bool = True) -> None:
         """Keep directory and file for next time."""
         self.config.last_directory = str(path.parent)
@@ -481,6 +487,7 @@ class MainWindow(QMainWindow):
     def new(self) -> None:
         if self.confirm_discard():
             self.session.open(self._empty_document())
+            self.canvas.fit_hoop()
 
     def open(self) -> None:
         filters = [
@@ -497,8 +504,9 @@ class MainWindow(QMainWindow):
 
     def open_files(self, paths: Sequence[str]) -> None:
         """Files were dropped onto the window."""
-        for number_, path in enumerate(paths):
-            if number_ == 0 and not Path(path).suffix.lower().endswith(PICTURES):
+        for index, path in enumerate(paths):
+            # Pictures are always added to the open design.
+            if index == 0 and Path(path).suffix.lower() not in PICTURES:
                 self.open_file(Path(path))
             else:
                 self.insert_file(Path(path))
@@ -519,6 +527,7 @@ class MainWindow(QMainWindow):
         except (OSError, FormatError, ProjectError) as error:
             self._cannot_open(path, error)
             return False
+        self.canvas.fit_hoop()
         self.remember(path)
         return True
 
@@ -569,11 +578,14 @@ class MainWindow(QMainWindow):
             self._convert(Path(path))
 
     def _convert(self, path: Path) -> bool:
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             dialog = ImageDialog(path, self.session.document, self)
         except (OSError, PictureError) as error:
+            QApplication.restoreOverrideCursor()
             self._cannot_open(path, error)
             return False
+        QApplication.restoreOverrideCursor()
         self.remember(path, recent=False)
         accepted = bool(dialog.exec())
         if accepted:
@@ -649,8 +661,7 @@ class MainWindow(QMainWindow):
         return self._save_to(self.session.path)
 
     def save_as(self) -> bool:
-        name = self.session.document.name or tr("Untitled")
-        start = self.session.path or Path(self._start_directory()) / f"{name}{EXTENSION}"
+        start = self.session.path or self._proposal(EXTENSION)
         path, _ = QFileDialog.getSaveFileName(
             self, tr("Save project"), str(start), f"{tr('Projects')} (*{EXTENSION})"
         )
@@ -686,9 +697,8 @@ class MainWindow(QMainWindow):
 
     def export_picture(self) -> None:
         document = self.session.document
-        name = f"{document.name or tr('Untitled')}.png"
         path, _ = QFileDialog.getSaveFileName(
-            self, tr("Save as picture"), str(Path(self._start_directory()) / name), "PNG (*.png)"
+            self, tr("Save as picture"), str(self._proposal(".png")), "PNG (*.png)"
         )
         if not path:
             return
@@ -704,9 +714,7 @@ class MainWindow(QMainWindow):
         dialog.deleteLater()
 
     def export_template(self) -> None:
-        document = self.session.document
-        name = f"{document.name or tr('Untitled')}-template.svg"
-        save_template(document, str(Path(self._start_directory()) / name), self)
+        save_template(self.session.document, str(self._proposal("-template.svg")), self)
 
     def browse(self) -> None:
         dialog = BrowserDialog(Path(self._start_directory()), self)

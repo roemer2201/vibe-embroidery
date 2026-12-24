@@ -4,8 +4,15 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import tempfile
 from pathlib import Path
+
+
+def safe_name(name: str, fallback: str = "design") -> str:
+    """A file name without characters that Windows or Linux do not allow."""
+    text = re.sub(r'[\x00-\x1f<>:"/\\|?*]', "_", name).strip(" .")
+    return text[:100] or fallback
 
 
 def write_atomically(path: str | os.PathLike[str], data: bytes) -> None:

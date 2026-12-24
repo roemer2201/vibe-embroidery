@@ -150,6 +150,19 @@ def test_broken_file_shows_a_message(window, dialogs, tmp_path):
     assert "Not a JEF file" in dialogs.messages[0]
 
 
+def test_opening_a_file_shows_the_whole_hoop(window, qtbot, sample_plan, tmp_path):
+    write_design(sample_plan, tmp_path / "a.jef")
+    before = window.canvas.scale
+    window.canvas.zoom(4.0)
+    window.open_file(tmp_path / "a.jef")
+    assert window.canvas.scale == pytest.approx(before)
+
+
+def test_names_are_no_paths(window, dialogs, tmp_path):
+    window.add_elements([square()], "one/two", "add")
+    assert window._proposal(".vemb") == tmp_path / "one_two.vemb"
+
+
 def test_large_designs_get_a_larger_hoop(window, qtbot, tmp_path):
     plan = Planner().plan(Document().add([square(size=190), square(0, 130, 40)]))
     write_design(plan, tmp_path / "large.dst")
