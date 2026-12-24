@@ -61,6 +61,7 @@ class RowField:
         self.cells: list[Cell] = []
         self._cells_in_row: list[list[int]] = [[] for _ in range(self.count)]
         self._build(self._intervals(polygon))
+        self._connect()
 
     def y(self, row: int) -> float:
         return self.origin + row * self.spacing
@@ -127,6 +128,42 @@ class RowField:
                 self._cells_in_row[row].append(number)
                 following.append((number, left, right))
             active = following
+
+    def _connect(self) -> None:
+        """Join parts that only hang together by a narrow neck.
+
+        Where such a neck runs diagonally, the intervals of two rows may not overlap,
+        although the area is connected. Without a portal, a part would be left out.
+        """
+        parent = list(range(len(self.cells)))
+
+        def find(n: int) -> int:
+            while parent[n] != n:
+                parent[n] = parent[parent[n]]
+                n = parent[n]
+            return n
+
+        for number, cell in enumerate(self.cells):
+            for other, _ in cell.portals[BELOW]:
+                parent[find(number)] = find(other)
+        if len({find(n) for n in range(len(self.cells))}) < 2:
+            return
+        candidates = []
+        for upper, a in enumerate(self.cells):
+            for lower, b in enumerate(self.cells):
+                if upper == lower or b.first <= a.last:
+                    continue
+                left1, right1 = a.interval(a.last)
+                left2, right2 = b.interval(b.first)
+                gap = max(left1 - right2, left2 - right1, 0.0)
+                distance = math.hypot(gap, (b.first - a.last) * self.spacing)
+                middle = (max(left1, left2) + min(right1, right2)) / 2.0
+                candidates.append((distance, upper, lower, middle))
+        for _, upper, lower, middle in sorted(candidates):
+            if find(upper) != find(lower):
+                parent[find(upper)] = find(lower)
+                self.cells[upper].portals[BELOW].append((lower, middle))
+                self.cells[lower].portals[ABOVE].append((upper, middle))
 
     # Queries -----------------------------------------------------------------
 

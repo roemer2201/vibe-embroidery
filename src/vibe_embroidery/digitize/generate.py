@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -17,14 +17,15 @@ from vibe_embroidery.core.stitchplan import Role
 from vibe_embroidery.digitize import applique
 from vibe_embroidery.digitize.fill import FillParams, best_angle, fill_polygon
 from vibe_embroidery.digitize.network import sew_network
-from vibe_embroidery.digitize.quality import coverage
+from vibe_embroidery.digitize.quality import coverage, thread_area
 from vibe_embroidery.digitize.satin import SatinParams, satin_polygon
 
 XY = tuple[float, float]
 
 # Satin that leaves more than this uncovered is replaced by a fill.
 _MIN_COVERAGE = 0.955
-_MAX_HOLE = 2.0
+_MAX_HOLE = 1.5
+_MIN_REPAIRABLE = 0.85  # above this, only the gaps are filled
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,9 @@ def generate(
     applique what will cover its edges later.
     """
     settings = element.settings
+    if not element.geometry.is_valid:
+        # Damaged outlines, e.g. from a project file, must not stop the whole design.
+        element = replace(element, geometry=shapely.make_valid(element.geometry))
     if element.geometry.is_empty:
         return ()
     if element.is_applique:
@@ -148,14 +152,38 @@ def satin_or_fill(
 ) -> list[np.ndarray]:
     """Satin where it covers the shape well, otherwise rows of stitches."""
     runs = satin_polygon(polygon, satin, start, end)
+    if runs and satin.spacing > 0.7:
+        return runs  # deliberately open, there is no coverage to judge
     if runs:
-        # Judge satin by its usual density, whatever density was chosen.
         share, hole = coverage(polygon, runs)
-        if (share >= _MIN_COVERAGE and hole <= _MAX_HOLE) or satin.spacing > 0.7:
+        if share >= _MIN_COVERAGE and hole <= _MAX_HOLE:
             return runs
-    angle = best_angle(polygon)
-    params = FillParams(filling.spacing, filling.length, angle, filling.pull, filling.underlay)
+        if share >= _MIN_REPAIRABLE:
+            repaired = _patches(polygon, runs, filling, start) + runs
+            share, hole = coverage(polygon, repaired)
+            if share >= _MIN_COVERAGE and hole <= _MAX_HOLE:
+                return repaired
+    params = replace(filling, angle=best_angle(polygon))
     return [fill_polygon(polygon, params, start, end)]
+
+
+def _patches(
+    polygon: Polygon, runs: list[np.ndarray], filling: FillParams, start: XY | None
+) -> list[np.ndarray]:
+    """Rows of stitches for places that the satin columns leave open.
+
+    They are sewn first, so that the satin covers their edges.
+    """
+    missing = polygon.buffer(-0.1).difference(thread_area(runs))
+    result = []
+    for hole in _polygons(missing.buffer(-0.2).buffer(0.2)):
+        if hole.area < 0.8:
+            continue
+        for part in _polygons(hole.buffer(0.8).intersection(polygon)):
+            params = replace(filling, angle=best_angle(part), underlay=0)
+            result.append(fill_polygon(part, params, start, None))
+            start = _last(result) or start
+    return result
 
 
 def _each(
