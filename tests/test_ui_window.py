@@ -7,9 +7,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from PIL import Image
-from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QDropEvent, QImage, QPainter
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
 from shapely.geometry import MultiPolygon, Point, box
 
 from ui_helpers import BLACK, BLUE, RED, settle, square
@@ -21,7 +21,7 @@ from vibe_embroidery.core.errors import AppError
 from vibe_embroidery.core.project_io import load_project
 from vibe_embroidery.digitize.planner import Planner
 from vibe_embroidery.formats import WriteOptions, write_design
-from vibe_embroidery.ui import i18n
+from vibe_embroidery.ui import i18n, main_window
 from vibe_embroidery.ui.info import issue_text
 from vibe_embroidery.ui.main_window import MainWindow
 from vibe_embroidery.ui.renderer import RenderOptions, paint, prepare, render_image
@@ -311,6 +311,76 @@ def test_editing_commands(window, qtbot):
     window.session.select([a.id])
     window.centre()
     assert window.session.document.element(a.id).bounds.centre == pytest.approx((0, 0), abs=1e-6)
+
+
+def test_rotation_without_a_selection_turns_everything(window):
+    right, left = (window.actions_by_name[n] for n in ("rotate_right", "rotate_left"))
+    assert not right.isEnabled()  # there is nothing yet
+    a, b = square(-30, 0, name="a"), square(30, 0, thread=BLUE, name="b")
+    window.add_elements([a, b], "pair", "add")
+    window.session.select([])
+    middle = lambda e: window.session.document.element(e.id).bounds.centre  # noqa: E731
+    right.trigger()
+    assert middle(a) == pytest.approx((0, -30), abs=1e-6)
+    assert middle(b) == pytest.approx((0, 30), abs=1e-6)
+    assert not window.session.selection
+    window.actions_by_name["undo"].trigger()
+    assert middle(a) == pytest.approx((-30, 0), abs=1e-6)
+    left.trigger()
+    assert middle(a) == pytest.approx((0, 30), abs=1e-6)
+    right.trigger()
+    # With a selection, only this part turns around its own middle.
+    window.session.select([a.id])
+    before = window.session.document.element(b.id)
+    right.trigger()
+    assert middle(a) == pytest.approx((-30, 0), abs=1e-6)
+    assert window.session.document.element(b.id) is before
+
+
+@pytest.mark.parametrize("selected", [True, False])
+def test_rotation_is_in_the_context_menu(window, monkeypatch, selected):
+    shown = []
+
+    class Menu(QMenu):  # a replaced QMenu.exec would be ignored and wait for a click
+        def exec(self, *_):
+            shown.extend(self.actions())
+
+    monkeypatch.setattr(main_window, "QMenu", Menu)
+    window.add_elements([square()], "thing", "add")
+    if not selected:
+        window.session.select([])
+    window._context_menu(QPoint(5, 5))
+    for name in ("rotate_left", "rotate_right"):
+        assert window.actions_by_name[name] in shown
+        assert window.actions_by_name[name].isEnabled()
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_narrow_tool_bar_leaves_out_the_rotation_first(qtbot, qapp, dialogs, language):
+    i18n.install(qapp, language)
+    window = MainWindow(Config())
+    qtbot.addWidget(window)
+    window.show()
+    bar, texts = window.tool_bar, Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+    rotation = [bar.widgetForAction(action) for action in window._spare[:2]]
+    export = bar.widgetForAction(bar.actions()[-1])
+
+    def look(width):
+        window.resize(width, 700)
+        QApplication.processEvents()
+        assert export.isVisible()
+        shown = [button.isVisible() for button in rotation]
+        return shown, window._labelled[0].toolButtonStyle() == texts
+
+    window.resize(2000, 700)
+    needed = bar.sizeHint().width()
+    assert look(needed) == ([True, True], True)
+    assert look(needed - 10) == ([False, False], True)
+    without = bar.sizeHint().width()
+    assert look(without - 10) == ([False, False], False)
+    assert look(needed) == ([True, True], True)
+    # The commands themselves stay in the menu and keep their keys.
+    assert window.actions_by_name["rotate_left"].isVisible()
 
 
 def test_split_into_parts(window):

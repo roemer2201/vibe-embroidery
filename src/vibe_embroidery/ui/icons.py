@@ -68,8 +68,15 @@ _PATHS: dict[str, str] = {
     "pause": '<path d="M7 4h3.5v16H7zM13.5 4H17v16h-3.5z" fill="currentColor"/>',
     "first": '<path d="M6 5v14M19 5l-9 7 9 7z" fill="currentColor"/>',
     "last": '<path d="M18 5v14M5 5l9 7-9 7z" fill="currentColor"/>',
-    "rotate_left": '<path d="M4 5v5h5"/><path d="M4.5 10A8.5 8.5 0 1 1 4 15"/>',
-    "rotate_right": '<path d="M20 5v5h-5"/><path d="M19.5 10A8.5 8.5 0 1 0 20 15"/>',
+    # A quarter turn of a shape, because round arrows look like "undo" and "redo".
+    "rotate_left": (
+        '<rect x="12" y="11" width="9" height="9" rx="1"/>'
+        '<path d="M17 4h-3a8 8 0 0 0-8 8v3"/><path d="M9.5 11.5L6 15l-3.5-3.5"/>'
+    ),
+    "rotate_right": (
+        '<rect x="3" y="11" width="9" height="9" rx="1"/>'
+        '<path d="M7 4h3a8 8 0 0 1 8 8v3"/><path d="M14.5 11.5L18 15l3.5-3.5"/>'
+    ),
     "flip_h": '<path d="M12 3v18" stroke-dasharray="2.5 2"/><path d="M9 7v10H3zM15 7v10h6z"/>',
     "flip_v": '<path d="M3 12h18" stroke-dasharray="2.5 2"/><path d="M7 9h10V3zM7 15h10v6z"/>',
     "centre": '<circle cx="12" cy="12" r="3"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',

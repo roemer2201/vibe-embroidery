@@ -139,7 +139,8 @@ Farben bleiben erhalten.
 | Mehrere auswählen | Umschalt oder Strg und Klick, oder einen Rahmen aufziehen |
 | Verschieben | Ziehen oder Pfeiltasten (1 mm, mit Umschalt 10 mm, mit Alt 0,1 mm) |
 | Größe ändern | An Ecken oder Seiten ziehen, oder rechts Zahlen eingeben |
-| Drehen | Am Kreis über dem Teil ziehen, mit Umschalt in Schritten von 15 Grad |
+| Um 90 Grad drehen | Strg und R nach rechts, Strg und L nach links, oder die beiden Knöpfe in der Werkzeugleiste, die in einem schmalen Fenster ausgeblendet sind. Ohne Auswahl dreht sich das ganze Motiv |
+| Frei drehen | Am Kreis über dem Teil ziehen, mit Umschalt in Schritten von 15 Grad |
 | Reihenfolge ändern | In der Liste ziehen, oder Strg und Pfeil hoch oder runter |
 | Ansicht | Mausrad vergrößert, Leertaste oder mittlere Maustaste verschiebt |
 

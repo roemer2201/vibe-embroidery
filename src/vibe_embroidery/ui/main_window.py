@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 from PySide6.QtCore import QByteArray, QSize, Qt
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QDockWidget,
@@ -188,11 +188,13 @@ class MainWindow(QMainWindow):
         self._action("earlier", tr("Sew &earlier"), lambda: self.move_in_order(-1), "Ctrl+Up", "up")
         self._action("later", tr("Sew &later"), lambda: self.move_in_order(1), "Ctrl+Down", "down")
         self._action(
-            "rotate_left", tr("Rotate le&ft"), lambda: self.rotate(-90), "Ctrl+L", "rotate_left"
-        )
+            "rotate_left", tr("Rotate le&ft"), lambda: self.rotate(-90), "Ctrl+L", "rotate_left",
+            tr("Turn by 90 degrees to the left, everything if nothing is selected"),
+        )  # fmt: skip
         self._action(
-            "rotate_right", tr("Rotate ri&ght"), lambda: self.rotate(90), "Ctrl+R", "rotate_right"
-        )
+            "rotate_right", tr("Rotate ri&ght"), lambda: self.rotate(90), "Ctrl+R", "rotate_right",
+            tr("Turn by 90 degrees to the right, everything if nothing is selected"),
+        )  # fmt: skip
         self._action(
             "flip_h", tr("Mirror &horizontally"), lambda: self.mirror(-1, 1), None, "flip_h"
         )
@@ -325,7 +327,9 @@ class MainWindow(QMainWindow):
                 [act[n] for n in ("rotate_left", "rotate_right", "flip_h", "flip_v", "centre")]
             )
         else:
-            menu.addActions([act[n] for n in ("select_all", "fit_hoop", "fit_design")])
+            menu.addActions([act[n] for n in ("select_all", "rotate_left", "rotate_right")])
+            menu.addSeparator()
+            menu.addActions([act[n] for n in ("fit_hoop", "fit_design")])
         menu.exec((widget or self.canvas).mapToGlobal(point))  # type: ignore[call-overload]
 
     def _make_tool_bar(self) -> None:
@@ -336,15 +340,25 @@ class MainWindow(QMainWindow):
         bar.setIconSize(QSize(22, 22))
         bar.addActions([act["new"], act["open"], act["save"]])
         bar.addSeparator()
+        self._labelled: list[QToolButton] = []
         for name, text in (("picture", tr("Picture")), ("monogram", tr("Monogram"))):
             button = QToolButton()
             button.setDefaultAction(act[name])
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             button.setText(text)
             bar.addWidget(button)
+            self._labelled.append(button)
         bar.addSeparator()
         bar.addActions([act["undo"], act["redo"]])
         bar.addSeparator()
+        # Buttons of their own, because hiding a command would hide it in the menus as well.
+        self._spare: list[QAction] = []
+        for name in ("rotate_left", "rotate_right"):
+            button = QToolButton()
+            button.setDefaultAction(act[name])
+            button.setIconSize(bar.iconSize())
+            self._spare.append(bar.addWidget(button))
+        self._spare.append(bar.addSeparator())
         bar.addActions([act[n] for n in ("fit_hoop", "fit_design", "zoom_out", "zoom_in")])
         bar.addSeparator()
         bar.addActions([act[n] for n in ("realistic", "jumps", "points", "grid")])
@@ -406,15 +420,12 @@ class MainWindow(QMainWindow):
             act[action].setEnabled(label is not None)
             act[action].setText(f"{text}: {label}" if label else text)
         selected = bool(session.selection)
-        for action in (
-            "duplicate", "delete", "earlier", "later", "rotate_left", "rotate_right",
-            "flip_h", "flip_v",
-        ):  # fmt: skip
+        for action in ("duplicate", "delete", "earlier", "later", "flip_h", "flip_v"):
             act[action].setEnabled(selected)
         act["split"].setEnabled(any(_parts(e) > 1 for e in self.selected()))
         empty = not session.document.elements
-        act["select_all"].setEnabled(not empty)
-        act["centre"].setEnabled(not empty)
+        for action in ("select_all", "rotate_left", "rotate_right", "centre"):
+            act[action].setEnabled(not empty)
         self.welcome.setVisible(empty)
         self._refresh_exports()
 
@@ -817,8 +828,13 @@ class MainWindow(QMainWindow):
         bounds = self.session.document.bounds_of(ids)
         return bounds.centre if bounds is not None else (0.0, 0.0)
 
+    def _targets(self) -> list[str]:
+        """The selected parts, or everything if nothing is selected."""
+        return list(self.session.selection) or [e.id for e in self.session.document.elements]
+
     def rotate(self, degrees: float) -> None:
-        ids = list(self.session.selection)
+        """Turn the selection, or everything, around its middle."""
+        ids = self._targets()
         self._transform(tr("Rotate"), rotation(degrees, self._middle(ids)), ids)
 
     def mirror(self, x: float, y: float) -> None:
@@ -827,7 +843,7 @@ class MainWindow(QMainWindow):
 
     def centre(self) -> None:
         """Move the selection, or everything, to the middle of the hoop."""
-        ids = list(self.session.selection) or [e.id for e in self.session.document.elements]
+        ids = self._targets()
         x, y = self._middle(ids)
         self._transform(tr("Centre"), translation(-x, -y), ids)
 
@@ -876,6 +892,31 @@ class MainWindow(QMainWindow):
             self.resize(1360, 860)
         if not state.isEmpty():
             self.restoreState(state)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self._fit_tool_bar()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self._fit_tool_bar()
+
+    def _fit_tool_bar(self) -> None:
+        """Leave out what matters least until the tool bar fits into the window.
+
+        Otherwise it would lose its last button first, which is the main one here.
+        """
+        styles = Qt.ToolButtonStyle
+        for spare, texts in ((True, True), (False, True), (False, False)):
+            for action in self._spare:
+                action.setVisible(spare)
+            for button in self._labelled:
+                button.setToolButtonStyle(
+                    styles.ToolButtonTextBesideIcon if texts else styles.ToolButtonIconOnly
+                )
+            if self.tool_bar.sizeHint().width() <= self.width():
+                break
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self.confirm_discard():
