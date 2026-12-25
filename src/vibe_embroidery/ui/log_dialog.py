@@ -56,7 +56,10 @@ class LogDialog(QDialog):
 
         self.copy_button = push_button(tr("Copy everything"), "duplicate")
         self.copy_button.clicked.connect(self._copy)
+        self.show_all = push_button(tr("Show entire log"))
+        self.show_all.clicked.connect(self._show_all)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.addButton(self.show_all, QDialogButtonBox.ButtonRole.ActionRole)
         buttons.addButton(self.copy_button, QDialogButtonBox.ButtonRole.ActionRole)
         buttons.rejected.connect(self.reject)
 
@@ -76,21 +79,39 @@ class LogDialog(QDialog):
         self._show(self.choice.value)
 
     def _show(self, path: object) -> None:
-        content = ""
+        self._content = ""
+        message = tr("There is no log.")
         if isinstance(path, Path):
             try:
-                content = path.read_text(encoding="utf-8", errors="replace")
+                previous = path.with_suffix(".log.1")
+                before = ""
+                if not previous.is_symlink() and previous.is_file():
+                    before = previous.read_text(encoding="utf-8", errors="replace")
+                self._content = before + path.read_text(encoding="utf-8", errors="replace")
             except OSError as error:
-                content = error_text(error)
-        if len(content) > _MOST:
-            content = "[...]\n" + content[-_MOST:].partition("\n")[2]
-        self.text.setPlainText(content or tr("There is no log."))
+                message = error_text(error)
+        self.copy_button.setEnabled(bool(self._content))
+        truncated = len(self._content) > _MOST
+        self.show_all.setVisible(truncated)
+        text = self._content or message
+        if truncated:
+            tail = text[-_MOST:]
+            if text[-_MOST - 1] != "\n":
+                tail = tail.partition("\n")[2] or tail
+            text = "[...]\n" + tail
+        self._display(text)
+
+    def _show_all(self) -> None:
+        self.show_all.hide()
+        self._display(self._content)
+
+    def _display(self, text: str) -> None:
+        self.text.setPlainText(text)
         self.text.moveCursor(QTextCursor.MoveOperation.End)
         self.text.moveCursor(QTextCursor.MoveOperation.StartOfLine)
-        self.copy_button.setEnabled(bool(content))
 
     def _copy(self) -> None:
-        QGuiApplication.clipboard().setText(self.text.toPlainText())
+        QGuiApplication.clipboard().setText(self._content)
 
     def _open_folder(self) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(log_dir())))

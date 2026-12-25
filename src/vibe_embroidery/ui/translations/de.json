@@ -305,6 +305,7 @@
   "Start of the application:": "Programmstart:",
   "Open the folder": "Ordner öffnen",
   "Copy everything": "Alles kopieren",
+  "Show entire log": "Ganzes Protokoll anzeigen",
   "The log contains names and folders of your files. It stays on this computer. Look through it before you pass it on.": "Das Protokoll enthält Namen und Ordner deiner Dateien. Es bleibt auf diesem Computer. Sieh es durch, bevor du es weitergibst.",
   "There is no log.": "Es gibt kein Protokoll.",
   "Colour {number} of {count}: {name}": "Farbe {number} von {count}: {name}",

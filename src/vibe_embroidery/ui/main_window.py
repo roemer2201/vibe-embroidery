@@ -556,7 +556,14 @@ class MainWindow(QMainWindow):
     def _read(self, path: Path) -> Document:
         """An embroidery file as a document in a hoop that is large enough."""
         design = read_design(path)
-        log.debug("%s: %s", path.name, design.info)
+        # A file header may include personal text, for instance the name of a monogram.
+        log.debug(
+            "read %s: %s, hoop code %s, %d stitches",
+            path,
+            design.info.format,
+            design.info.hoop_code,
+            sum(len(step.run) for step in design.plan),
+        )
         document = document_from_plan(design.plan, path.stem)
         document = replace(document, hoop_id=self.config.hoop_id, fabric_id=self.config.fabric_id)
         return with_fitting_hoop(document)

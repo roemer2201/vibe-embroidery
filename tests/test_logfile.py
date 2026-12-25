@@ -16,6 +16,7 @@ from vibe_embroidery.core import logfile
 from vibe_embroidery.core.config import Config
 from vibe_embroidery.core.document import Document
 from vibe_embroidery.core.logfile import current_log, log_dir, log_files, start_logging
+from vibe_embroidery.formats import WriteOptions, write_design
 from vibe_embroidery.lettering.fonts import bundled_fonts
 from vibe_embroidery.lettering.monogram import MonogramSpec
 from vibe_embroidery.ui import app, log_dialog
@@ -165,6 +166,18 @@ def test_log_has_a_limited_size(own_logging, monkeypatch):
     assert "entry 499" in path.read_text(encoding="utf-8")
 
 
+def test_log_limit_counts_bytes_and_handles_one_long_message(own_logging, monkeypatch):
+    monkeypatch.setattr(logfile, "_MOST_BYTES", 512)
+    path = start_logging()
+    logger = logging.getLogger("vibe_embroidery")
+    for _ in range(2):
+        logger.info("\u20ac" * 100)
+    assert path.stat().st_size <= 512
+    logger.info("message %s", "\u20ac" * 600)
+    assert "message" in path.read_text(encoding="utf-8")
+    assert max(p.stat().st_size for p in log_dir().iterdir()) <= 512
+
+
 def test_application_works_without_a_writable_folder(own_logging, monkeypatch, tmp_path):
     (tmp_path / "file").write_text("no folder")
     monkeypatch.setenv("VIBE_EMBROIDERY_CONFIG_DIR", str(tmp_path / "file"))
@@ -223,6 +236,15 @@ def test_commands_and_messages_are_recorded(window, dialogs, caplog, tmp_path):
     assert "FormatError: not a JEF file" in caplog.text
 
 
+def test_embedded_design_names_stay_out_of_log(window, sample_plan, tmp_path, caplog):
+    caplog.set_level(logging.DEBUG, "vibe_embroidery")
+    path = tmp_path / "neutral.dst"
+    write_design(sample_plan, path, WriteOptions(name="PrivateText"))
+    assert window.open_file(path)
+    assert "neutral.dst" in caplog.text
+    assert "PrivateText" not in caplog.text
+
+
 def test_texts_of_monograms_are_not_recorded(qtbot, dialogs, caplog):
     caplog.set_level(logging.DEBUG, "vibe_embroidery")
     spec = MonogramSpec("Q\u4e2dZ", font=bundled_fonts()[0].key)
@@ -265,6 +287,37 @@ def test_log_window_shows_the_end_of_a_long_log(qtbot, dialogs, old_logs, monkey
     dialog = LogDialog()
     qtbot.addWidget(dialog)
     assert dialog.text.toPlainText() == "[...]\nGr\u00fc\u00dfe\n"
+
+
+def test_log_window_can_review_and_copy_both_parts(qtbot, dialogs, old_logs, monkeypatch):
+    current, older = log_files()
+    first = "first part before rotation\n"
+    current.with_suffix(".log.1").write_text(first, encoding="utf-8")
+    full = first + current.read_text(encoding="utf-8")
+    monkeypatch.setattr(log_dialog, "_MOST", 10)
+    dialog = LogDialog()
+    qtbot.addWidget(dialog)
+    assert dialog.text.toPlainText().startswith("[...]")
+    dialog.copy_button.click()
+    assert QGuiApplication.clipboard().text() == full
+    assert dialog.show_all.isVisibleTo(dialog)
+    dialog.show_all.click()
+    assert dialog.text.toPlainText() == full
+    assert not dialog.show_all.isVisibleTo(dialog)
+    dialog._show(older)
+    dialog.copy_button.click()
+    assert QGuiApplication.clipboard().text() == older.read_text(encoding="utf-8")
+    older.unlink()
+    dialog._show(older)
+    assert not dialog.copy_button.isEnabled()
+
+
+def test_single_long_log_line_keeps_its_tail(qtbot, dialogs, old_logs, monkeypatch):
+    log_files()[0].write_text("one very long message\n", encoding="utf-8")
+    monkeypatch.setattr(log_dialog, "_MOST", 10)
+    dialog = LogDialog()
+    qtbot.addWidget(dialog)
+    assert dialog.text.toPlainText().endswith("message\n")
 
 
 def test_log_window_without_a_log(qtbot, dialogs):

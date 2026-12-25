@@ -42,6 +42,7 @@ class _LogFile(RotatingFileHandler):
             "a",
             encoding=self.encoding,
             errors=self.errors,
+            newline="\n",  # keep the byte count the same on Windows and Linux
             opener=lambda path, flags: os.open(path, flags | getattr(os, "O_NOFOLLOW", 0), 0o600),
         )
         try:
@@ -53,6 +54,27 @@ class _LogFile(RotatingFileHandler):
             stream.close()
             raise
         return stream
+
+    def format(self, record: logging.LogRecord) -> str:
+        """Even a single exceptionally long message must fit into one file."""
+        text = super().format(record)
+        encoded = text.encode("utf-8", "backslashreplace")
+        limit = self.maxBytes - len(self.terminator)
+        if len(encoded) <= limit:
+            return text
+        marker = " [...]"
+        return encoded[: limit - len(marker)].decode("utf-8", "ignore") + marker
+
+    def shouldRollover(self, record: logging.LogRecord) -> bool:
+        """RotatingFileHandler normally counts characters, not the bytes on disk."""
+        if self.stream is None:
+            self.stream = self._open()
+        position = self.stream.tell()
+        message = super().format(record) + self.terminator
+        return (
+            position > 0
+            and position + len(message.encode("utf-8", "backslashreplace")) > self.maxBytes
+        )
 
     def doRollover(self) -> None:
         faulthandler.disable()  # it must not write into a file that is closed

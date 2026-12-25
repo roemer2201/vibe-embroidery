@@ -264,10 +264,15 @@ verwenden, Verzugsausgleich erhöhen.
 **Unterfaden ist oben sichtbar.** Das liegt an der Fadenspannung der Maschine, nicht an der Datei.
 
 **Etwas funktioniert nicht, wie finde ich die Ursache?** **Hilfe > Protokoll anzeigen** zeigt, was die Anwendung
-getan hat und welche Fehler aufgetreten sind. Jeder Programmstart schreibt eine eigene Datei, die letzten zehn bleiben
-erhalten. So lässt sich auch nach einem Absturz nachsehen, was vorher geschah. Das Protokoll bleibt auf deinem
-Computer. Es enthält Namen und Ordner deiner Dateien, aber nicht die Texte von Monogrammen. Die Befehlszeile schreibt
-kein Protokoll, ihre Meldungen erscheinen im Terminal.
+getan hat und welche Fehler aufgetreten sind. Die Anwendung bewahrt die Protokolle der letzten zehn Starts auf.
+Solange ein Fenster geöffnet ist, bleibt auch sein Protokoll erhalten. Pro Start bleiben bis zu zwei Dateien
+mit je 2 MB erhalten. Bei langen Protokollen zeigt das Fenster zuerst die neuesten Einträge.
+Mit **Ganzes Protokoll anzeigen** kannst du beide gespeicherten Teile prüfen. **Alles kopieren** kopiert
+alle gespeicherten Einträge des gewählten Starts, auch wenn du nur die Vorschau siehst.
+
+Das Protokoll bleibt auf deinem Computer. Die Anwendung lässt den eingegebenen Monogrammtext und den im
+Stickmuster gespeicherten Namen weg. Prüfe vor dem Weitergeben die Datei- und Ordnernamen, die solche
+Angaben enthalten können. Die Befehlszeile schreibt ihre Meldungen direkt ins Terminal.
 
 **Wo liegen Einstellungen und Protokolle?** Unter Linux in `~/.config/vibe-embroidery`, unter Windows in
 `%APPDATA%\vibe-embroidery`. Die Protokolle stehen dort im Unterordner `logs`.
