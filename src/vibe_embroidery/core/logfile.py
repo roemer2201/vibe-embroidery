@@ -11,6 +11,7 @@ import contextlib
 import faulthandler
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -21,9 +22,13 @@ from types import TracebackType
 
 from vibe_embroidery.core.config import config_dir
 
+if os.name == "posix":
+    import fcntl
+
 _KEPT = 10  # starts
 _MOST_BYTES = 2_000_000  # per file; one older part of the same start is kept as well
 _FORMAT = "%(asctime)s %(levelname)-8s %(name)s: %(message)s"
+_LOG_NAME = re.compile(r"\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_\d+\.log", re.ASCII)
 
 log = logging.getLogger(__name__)
 
@@ -32,8 +37,21 @@ class _LogFile(RotatingFileHandler):
     """A log file that also receives the last words of a crash in native code."""
 
     def _open(self) -> TextIOWrapper:
-        stream = super()._open()
-        faulthandler.enable(stream)
+        stream = open(  # noqa: SIM115 - FileHandler owns the stream until rollover or close.
+            self.baseFilename,
+            "a",
+            encoding=self.encoding,
+            errors=self.errors,
+            opener=lambda path, flags: os.open(path, flags | getattr(os, "O_NOFOLLOW", 0), 0o600),
+        )
+        try:
+            if os.name == "posix":
+                # Another instance must not unlink our log while we are still writing.
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            faulthandler.enable(stream)
+        except BaseException:
+            stream.close()
+            raise
         return stream
 
     def doRollover(self) -> None:
@@ -47,13 +65,18 @@ class _LogFile(RotatingFileHandler):
 
 def log_dir() -> Path:
     """The folder of the log files, next to the settings."""
-    return config_dir() / "logs"
+    return config_dir().absolute() / "logs"
 
 
 def log_files() -> list[Path]:
     """The log files of all starts, the latest first."""
     try:
-        return sorted(log_dir().glob("*.log"), reverse=True)
+        files = (
+            p
+            for p in log_dir().glob("*.log")
+            if _LOG_NAME.fullmatch(p.name) and not p.is_symlink() and p.is_file()
+        )
+        return sorted(files, reverse=True)
     except OSError:
         return []
 
@@ -72,6 +95,8 @@ def start_logging() -> Path | None:
     The log is a help and no condition: without a writable folder, the application
     works without it.
     """
+    if (active := current_log()) is not None:
+        return active
     root = logging.getLogger()
     root.setLevel(logging.WARNING)  # other libraries have a lot to tell
     logging.getLogger("vibe_embroidery").setLevel(logging.DEBUG)
@@ -85,10 +110,9 @@ def start_logging() -> Path | None:
     sys.excepthook = _report
     threading.excepthook = _report_from_thread
 
-    _remove_old_files()
     path = log_dir() / f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_{os.getpid()}.log"
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         # File names on Linux may contain bytes that are no text.
         file = _LogFile(path, "a", _MOST_BYTES, 1, "utf-8", errors="backslashreplace")
     except OSError as error:
@@ -96,15 +120,22 @@ def start_logging() -> Path | None:
         return None
     file.setFormatter(formatter)
     root.addHandler(file)
+    _remove_old_files()
     return path
 
 
 def _remove_old_files() -> None:
-    for old in log_files()[_KEPT - 1 :]:
-        for file in (old, old.with_name(f"{old.name}.1")):
-            # Windows refuses as long as another window writes into the file.
-            with contextlib.suppress(OSError):
-                file.unlink(missing_ok=True)
+    for old in log_files()[_KEPT:]:
+        with contextlib.suppress(OSError):
+            if os.name == "posix":
+                with old.open("rb") as stream:
+                    fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                    old.unlink()
+            else:
+                # Windows refuses to remove the open file.
+                old.unlink()
+            # Keep both parts when the main file is still in use.
+            old.with_suffix(".log.1").unlink(missing_ok=True)
 
 
 def _report(kind: type[BaseException], error: BaseException, trace: TracebackType | None) -> None:

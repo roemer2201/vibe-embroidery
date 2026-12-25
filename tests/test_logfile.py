@@ -105,6 +105,55 @@ def test_only_the_last_starts_are_kept(own_logging):
     assert len(list(log_dir().iterdir())) == 10 + 9
 
 
+def test_log_cleanup_only_manages_files_of_the_application(own_logging, monkeypatch):
+    log_dir().mkdir(parents=True)
+    other = log_dir() / "00-other.log"
+    other.write_text("unrelated")
+    (log_dir() / "2025-12-24_09-30-10_42.log").mkdir()
+    monkeypatch.setattr(logfile, "_KEPT", 1)
+    path = start_logging()
+    assert other.read_text() == "unrelated"
+    assert log_files() == [path]
+
+
+def test_a_second_start_keeps_the_log_of_a_running_window(own_logging):
+    active = start_logging()
+    backup = active.with_suffix(".log.1")
+    backup.write_text("before rotation")
+    # A separate process sees this window as older than its retention limit.
+    code = (
+        "from vibe_embroidery.core import logfile; "
+        "logfile._KEPT = 1; "
+        "logfile.time.strftime = lambda *a: '2099-12-31_23-59-59'; "
+        "assert logfile.start_logging()"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=30)
+    logging.getLogger("vibe_embroidery").info("still here")
+    assert active.exists() and "still here" in active.read_text(encoding="utf-8")
+    assert backup.read_text() == "before rotation"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Unix permissions")
+def test_new_logs_are_private_even_with_a_shared_umask(own_logging, monkeypatch):
+    monkeypatch.setattr(logfile, "_MOST_BYTES", 200)
+    old = os.umask(0o022)
+    try:
+        path = start_logging()
+        for number in range(10):
+            logging.getLogger("vibe_embroidery").debug("entry %s", number)
+    finally:
+        os.umask(old)
+    for file in (path.parent, path, path.with_suffix(".log.1")):
+        assert file.stat().st_mode & 0o077 == 0
+
+
+def test_repeated_setup_does_not_duplicate_messages(own_logging):
+    path = start_logging()
+    assert start_logging() == path
+    logging.getLogger("vibe_embroidery").warning("only once")
+    assert path.read_text(encoding="utf-8").count("only once") == 1
+
+
 def test_log_has_a_limited_size(own_logging, monkeypatch):
     monkeypatch.setattr(logfile, "_MOST_BYTES", 5000)
     path = start_logging()
