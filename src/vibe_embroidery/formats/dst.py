@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 
+import numpy as np
 import pystitch
 from pystitch import EmbPattern
 from pystitch.EmbConstant import COLOR_CHANGE
@@ -24,10 +25,19 @@ _HEADER_SIZE = 512
 _LABEL_LENGTH = 16
 
 
+def _has_end_mark(data: bytes) -> bool:
+    """Whether the design is complete. The number of stitches in the header is often wrong."""
+    body = np.frombuffer(data, np.uint8, offset=_HEADER_SIZE)
+    records = body[: len(body) // 3 * 3].reshape(-1, 3)
+    return bool(((records[:, 2] & 0xF3) == 0xF3).any())
+
+
 def decode(data: bytes, name: str = "") -> DesignFile:
     """Parse the content of a DST file."""
     if len(data) < _HEADER_SIZE + 3 or not data.lstrip()[:3] == b"LA:":
         raise FormatError("not a DST file")
+    if not _has_end_mark(data):  # pystitch would return the first part without a word
+        raise FormatError("damaged DST file: incomplete stitch list")
     pattern = EmbPattern()
     try:
         pystitch.read_dst(io.BytesIO(data), {}, pattern)

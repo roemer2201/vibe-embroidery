@@ -8,6 +8,7 @@
   "verification failed: colour changes or stops differ after reading back": "Prüfung fehlgeschlagen: Farbwechsel oder Stopps stimmen nach dem Zurücklesen nicht",
   "not a DST file": "keine DST-Datei",
   "damaged DST file: {error}": "beschädigte DST-Datei: {error}",
+  "damaged DST file: incomplete stitch list": "beschädigte DST-Datei: unvollständige Stichliste",
   "not a JEF file: too short": "keine JEF-Datei: zu kurz",
   "not a JEF file: the header is inconsistent": "keine JEF-Datei: Der Kopf der Datei ist widersprüchlich",
   "damaged JEF file: {error}": "beschädigte JEF-Datei: {error}",

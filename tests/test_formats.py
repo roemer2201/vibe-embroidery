@@ -74,6 +74,15 @@ def test_incomplete_jef_stitch_list_is_rejected(editable_jef, cut):
         JEF.decode(editable_jef.read_bytes()[:-cut])
 
 
+@pytest.mark.parametrize("share", [0.2, 0.6, 0.999])
+def test_incomplete_dst_stitch_list_is_rejected(sample_plan, share):
+    data, _ = DST.encode(sample_plan, WriteOptions())
+    with pytest.raises(FormatError, match="incomplete stitch list"):
+        DST.decode(data[: 512 + int(share * (len(data) - 512))])
+    # Other programs append something to the end mark.
+    assert len(DST.decode(data + b"\x1a\x00\x00").plan.flat) == len(sample_plan.flat)
+
+
 def test_jef_stitch_commands_are_checked_up_to_the_end_marker(editable_jef):
     data = editable_jef.read_bytes()
     before = JEF.decode(data).plan
