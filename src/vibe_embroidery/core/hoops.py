@@ -103,6 +103,20 @@ KNOWN_JEF_HOOPS: tuple[tuple[int, float, float], ...] = (
 JEF_PLACEHOLDER = 0xFFFF
 
 
+def hoop_for_jef_code(code: int, learned: Mapping[str, int]) -> Hoop | None:
+    """Resolve a file's code only when it identifies a single size."""
+    if code == JEF_PLACEHOLDER:
+        return None
+    matches = [h for h in HOOPS if h.jef_code == code]
+    for hoop_id, value in learned.items():
+        if value == code and (hoop := get_hoop(hoop_id)).id == hoop_id:
+            matches.append(hoop)
+    # B and RE20b share a code but have the same dimensions.
+    if len({(h.width, h.height) for h in matches}) != 1:
+        return None
+    return matches[0]
+
+
 def choose_jef_code(
     width: float,
     height: float,

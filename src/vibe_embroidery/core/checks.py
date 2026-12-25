@@ -41,6 +41,8 @@ MESSAGES: dict[str, str] = {
     "empty": "The design contains no stitches.",
     "hoop": "The design ({width:.0f} x {height:.0f} mm) does not fit into the hoop {hoop}.",
     "position": "At its current position the design extends outside the hoop {hoop}.",
+    "placeholder": "The JEF file uses the placeholder {code} for the hoop. "
+    "The machine may not show the file.",
     "start": "The file does not start in the middle of the design. If the machine puts the "
     "start into the middle of the hoop, the design extends outside the hoop {hoop}.",
     "hoop_other": "It would fit into the hoop {other}.",

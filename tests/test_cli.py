@@ -114,6 +114,8 @@ def test_off_centre_machine_file_is_checked_at_its_actual_position(sample_plan, 
     source, target = tmp_path / "off.dst", tmp_path / "off.jef"
     write_design(sample_plan.moved(60, 0), source, WriteOptions(centre=False))
     # DST does not know the middle of the hoop, so this is only a hint.
+    assert main(["check", str(source)]) == 0
+    assert "warning: The file does not start in the middle" in capsys.readouterr().out
     assert main(["check", str(source), "--hoop", "RE20b"]) == 0
     assert "warning: The file does not start in the middle" in capsys.readouterr().out
     assert main(["convert", str(source), str(target), "--no-centre"]) == 0
@@ -123,6 +125,33 @@ def test_off_centre_machine_file_is_checked_at_its_actual_position(sample_plan, 
     assert "current position" in capsys.readouterr().out
     assert main(["convert", str(source), str(target), "--hoop", "RE20b"]) == 0
     assert main(["check", str(target), "--hoop", "RE20b"]) == 0
+
+
+@pytest.mark.parametrize("code", [2, 15, 41])
+def test_check_uses_the_hoop_in_the_file_unless_overridden(sample_plan, tmp_path, capsys, code):
+    source = tmp_path / "off.jef"
+    # The design fits when centred. Its saved position requires a larger hoop.
+    offset = (0, -110) if code == 41 else (60, 0)
+    write_design(sample_plan.moved(*offset), source, WriteOptions(hoop_code=code, centre=False))
+    assert main(["check", str(source)]) == 1
+    assert "current position" in capsys.readouterr().out
+    assert main(["check", str(source), "--hoop", "RE36b"]) == 0
+
+
+def test_check_uses_learned_jef_plus_hoop_when_unambiguous(editable_jef, capsys):
+    Config(hoop_codes={"C": 42}).save()
+    assert main(["check", str(editable_jef)]) == 1
+    assert "does not fit into the hoop C" in capsys.readouterr().out
+    Config(hoop_codes={"C": 42, "SQ14b": 42}).save()
+    assert main(["check", str(editable_jef)]) == 0
+
+
+def test_check_warns_about_a_missing_hoop_number(sample_plan, tmp_path, capsys):
+    source = tmp_path / "unconfirmed.jef"
+    write_design(sample_plan, source, WriteOptions(hoop_code=65535))
+    assert main(["check", str(source)]) == 0
+    output = capsys.readouterr().out
+    assert "placeholder 65535" in output and "no problems found" not in output
 
 
 def test_convert_keeps_the_design(tmp_path, capsys):

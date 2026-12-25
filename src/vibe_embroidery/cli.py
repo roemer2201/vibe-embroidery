@@ -14,18 +14,25 @@ from pathlib import Path
 from typing import Any
 
 from vibe_embroidery import APP_NAME, __version__
-from vibe_embroidery.core.checks import Severity, check_plan
+from vibe_embroidery.core.checks import Issue, Severity, check_plan
 from vibe_embroidery.core.config import Config
 from vibe_embroidery.core.document import Document, Group, document_from_plan
 from vibe_embroidery.core.elements import CoverStitch, Element, ShapeElement, new_id
 from vibe_embroidery.core.errors import AppError
 from vibe_embroidery.core.fabrics import FABRICS
-from vibe_embroidery.core.hoops import DEFAULT_HOOP_ID, HOOPS, get_hoop, smallest_hoop
+from vibe_embroidery.core.hoops import (
+    DEFAULT_HOOP_ID,
+    HOOPS,
+    JEF_PLACEHOLDER,
+    get_hoop,
+    hoop_for_jef_code,
+    smallest_hoop,
+)
 from vibe_embroidery.core.project_io import EXTENSION, load_project, save_project
 from vibe_embroidery.core.stitchplan import StitchPlan
 from vibe_embroidery.core.threads import Thread, janome_chart
 from vibe_embroidery.digitize.planner import Planner
-from vibe_embroidery.formats import FORMATS, WriteOptions, read_design, write_design
+from vibe_embroidery.formats import FORMATS, FileInfo, WriteOptions, read_design, write_design
 from vibe_embroidery.formats.cutting import write_cutting_template
 from vibe_embroidery.imaging.graphics import Choice, GraphicOptions, build_elements, trace_graphic
 from vibe_embroidery.imaging.lineart import (
@@ -64,15 +71,16 @@ class CommandError(AppError):
 # Reading and writing -----------------------------------------------------------
 
 
-def _load(path: Path, *, centre: bool = False) -> tuple[Document, StitchPlan]:
+def _load(path: Path, *, centre: bool = False) -> tuple[Document, StitchPlan, FileInfo | None]:
     if path.suffix.lower() == EXTENSION:
         document = load_project(path)
-        return document, Planner().plan(document)
-    plan = read_design(path).plan
+        return document, Planner().plan(document), None
+    design = read_design(path)
+    plan = design.plan
     document = document_from_plan(plan, path.stem)
     fields = plan.bounds.required_field(centre), plan.bounds.required_field(centre=True)
     hoop = smallest_hoop(*fields[0]) or smallest_hoop(*fields[1])
-    return replace(document, hoop_id=hoop.id if hoop else DEFAULT_HOOP_ID), plan
+    return replace(document, hoop_id=hoop.id if hoop else DEFAULT_HOOP_ID), plan, design.info
 
 
 def _write(document: Document, plan: StitchPlan, path: Path, options: argparse.Namespace) -> None:
@@ -187,7 +195,7 @@ def _print_issues(plan: StitchPlan, document: Document, *, centre: bool) -> None
 
 
 def _describe(path: Path) -> dict[str, Any]:
-    document, plan = _load(path)
+    document, plan, info = _load(path)
     stats = plan.stats
     result: dict[str, Any] = {
         "file": str(path),
@@ -210,10 +218,9 @@ def _describe(path: Path) -> dict[str, Any]:
             for b in plan.colour_blocks
         ],
     }
-    if path.suffix.lower() == EXTENSION:
+    if info is None:
         result["hoop"] = document.hoop.label
     else:
-        info = read_design(path).info
         result["format"] = info.format
         result["hoop_code"] = info.hoop_code
         result["header"] = dict(info.fields)
@@ -241,13 +248,19 @@ def _info(options: argparse.Namespace) -> int:
 
 def _check(options: argparse.Namespace) -> int:
     failed = False
+    learned = Config.load().hoop_codes
     for path in options.file:
-        document, plan = _load(path)
-        if options.hoop:
-            document = replace(document, hoop_id=options.hoop)
         # JEF files count from the middle of the hoop, DST files from an arbitrary start.
         centre = {EXTENSION: True, ".dst": None}.get(path.suffix.lower(), False)
+        document, plan, info = _load(path, centre=centre is not False)
+        code = info.hoop_code if info else None
+        if options.hoop:
+            document = replace(document, hoop_id=options.hoop)
+        elif code is not None and (hoop := hoop_for_jef_code(code, learned)) is not None:
+            document = replace(document, hoop_id=hoop.id)
         issues = check_plan(plan, document, centre=centre)
+        if code == JEF_PLACEHOLDER:
+            issues.append(Issue(Severity.WARNING, "placeholder", {"code": code}))
         print(f"{path}: {'no problems found' if not issues else f'{len(issues)} remarks'}")
         for issue in issues:
             print(f"  {issue.severity.value}: {issue.message}")
@@ -256,7 +269,7 @@ def _check(options: argparse.Namespace) -> int:
 
 
 def _convert(options: argparse.Namespace) -> int:
-    document, plan = _load(options.input, centre=not options.no_centre)
+    document, plan, _ = _load(options.input, centre=not options.no_centre)
     if options.hoop:
         document = replace(document, hoop_id=options.hoop)
     if any(path.suffix.lower() in _MACHINE for path in options.output):
