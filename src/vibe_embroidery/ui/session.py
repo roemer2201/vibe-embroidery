@@ -12,6 +12,7 @@ from PySide6.QtCore import QObject, Signal
 
 from vibe_embroidery.core.checks import Issue, check_plan
 from vibe_embroidery.core.document import Document
+from vibe_embroidery.core.elements import rotation
 from vibe_embroidery.core.stitchplan import StitchPlan
 from vibe_embroidery.digitize.planner import Planner
 from vibe_embroidery.ui.renderer import Scene, prepare
@@ -24,10 +25,18 @@ _MERGE_SECONDS = 1.5
 
 
 @dataclass(frozen=True, eq=False)
+class _Turn:
+    source: Document
+    targets: frozenset[str]
+    degrees: float
+
+
+@dataclass(frozen=True, eq=False)
 class _State:
     label: str
     document: Document
     selection: frozenset[str]
+    turn: _Turn | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -114,6 +123,8 @@ class Session(QObject):
         selection: Iterable[str] | None = None,
         merge: str = "",
         planner: Planner | None = None,
+        *,
+        turn: _Turn | None = None,
     ) -> None:
         """Make a new document current.
 
@@ -124,7 +135,7 @@ class Session(QObject):
             return
         chosen = self.selection if selection is None else frozenset(selection)
         chosen &= {e.id for e in document.elements}
-        state = _State(label, document, chosen)
+        state = _State(label, document, chosen, turn)
         key, moment = self._merge
         now = time.monotonic()
         del self._history[self._position + 1 :]
@@ -140,6 +151,24 @@ class Session(QObject):
 
     def edit(self, label: str, change: Callable[[Document], Document], merge: str = "") -> None:
         self.change(label, change(self.document), merge=merge)
+
+    def rotate(self, label: str, ids: Iterable[str], degrees: float) -> None:
+        """Turn from the original outlines, keeping a separate undo step for each click."""
+        targets = frozenset(ids)
+        previous = self._history[self._position].turn
+        source = self.document
+        if previous is not None and previous.targets == targets:
+            source = previous.source
+            degrees += previous.degrees
+        bounds = source.bounds_of(targets)
+        if bounds is None:
+            return
+        degrees %= 360
+        if degrees == 0:
+            self.change(label, source)
+            return
+        document = source.transform(targets, rotation(degrees, bounds.centre))
+        self.change(label, document, turn=_Turn(source, targets, degrees))
 
     def select(self, ids: Iterable[str]) -> None:
         chosen = frozenset(ids) & {e.id for e in self.document.elements}

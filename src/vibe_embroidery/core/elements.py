@@ -171,7 +171,9 @@ def about(centre: tuple[float, float], linear: np.ndarray) -> np.ndarray:
 def rotation(degrees: float, centre: tuple[float, float] = (0.0, 0.0)) -> np.ndarray:
     """Rotation, clockwise on screen for positive angles."""
     r = math.radians(degrees)
-    return about(centre, np.array([[math.cos(r), -math.sin(r)], [math.sin(r), math.cos(r)]]))
+    linear = np.array([[math.cos(r), -math.sin(r)], [math.sin(r), math.cos(r)]])
+    # At right angles the axes swap exactly. Even tiny residues can change satin paths.
+    return about(centre, np.rint(linear) if degrees % 90 == 0 else linear)
 
 
 def scaling(sx: float, sy: float, centre: tuple[float, float] = (0.0, 0.0)) -> np.ndarray:

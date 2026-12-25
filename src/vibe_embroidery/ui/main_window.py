@@ -35,7 +35,6 @@ from vibe_embroidery.core.elements import (
     Element,
     ShapeElement,
     new_id,
-    rotation,
     scaling,
     translation,
 )
@@ -834,8 +833,7 @@ class MainWindow(QMainWindow):
 
     def rotate(self, degrees: float) -> None:
         """Turn the selection, or everything, around its middle."""
-        ids = self._targets()
-        self._transform(tr("Rotate"), rotation(degrees, self._middle(ids)), ids)
+        self.session.rotate(tr("Rotate"), self._targets(), degrees)
 
     def mirror(self, x: float, y: float) -> None:
         ids = list(self.session.selection)

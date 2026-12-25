@@ -68,6 +68,11 @@ def test_fill_angle_follows_mirroring(document):
     assert mirrored.elements[0].settings.fill_angle == pytest.approx(150.0)
 
 
+def test_quarter_turns_keep_exact_machine_axes():
+    np.testing.assert_array_equal(rotation(90), [[0, -1, 0], [1, 0, 0]])
+    np.testing.assert_array_equal(rotation(-90), [[0, 1, 0], [-1, 0, 0]])
+
+
 def touching_outline(gap=0.0):
     """An area whose hole touches the edge in one point, as it is common in pictures."""
     shell = [(0, 0), (30, 0), (30, 20), (0, 20)]

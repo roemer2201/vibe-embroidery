@@ -337,6 +337,37 @@ def test_rotation_without_a_selection_turns_everything(window):
     assert window.session.document.element(b.id) is before
 
 
+@pytest.mark.parametrize("turns", [(90, -90), (90, 90, 90, 90)])
+def test_full_turn_recovers_exact_saved_geometry_and_keeps_each_undo(window, turns):
+    a, b = square(12.3, 25.9), square(31.5, 37.4, thread=BLUE)
+    original = Document().add([a, b])
+    window.session.open(original)
+    for angle in turns:
+        window.rotate(angle)
+    for before, after in zip(original.elements, window.session.document.elements, strict=True):
+        assert after.geometry.equals_exact(before.geometry, 0)
+    assert not window.session.modified
+    window.session.undo()
+    assert window.session.modified
+    window.rotate(turns[-1])
+    assert not window.session.modified
+    window.session.undo()
+    window.session.redo()
+    assert not window.session.modified
+
+
+def test_turns_do_not_undo_an_intervening_edit_or_a_different_selection(window):
+    a, b = square(-30, 0), square(30, 0, thread=BLUE)
+    window.session.open(Document().add([a, b]))
+    window.rotate(90)
+    window.session.select([a.id])
+    window.rotate(-90)
+    assert window.session.document.element(b.id).bounds.centre == pytest.approx((0, 30))
+    window.session.edit("rename", lambda doc: replace(doc, name="edited"))
+    window.rotate(90)
+    assert window.session.document.name == "edited"
+
+
 @pytest.mark.parametrize("selected", [True, False])
 def test_rotation_is_in_the_context_menu(window, monkeypatch, selected):
     shown = []
