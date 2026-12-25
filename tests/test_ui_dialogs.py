@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 from PIL import Image, ImageDraw
-from PySide6.QtCore import QRect, QSize
+from PySide6.QtCore import QBuffer, QRect, QSize
 from PySide6.QtWidgets import QMessageBox
 
 from ui_helpers import BLACK, BLUE, RED, settle, square
@@ -472,6 +472,23 @@ def test_pdf_export_reports_missing_folder(qtbot, dialogs, tmp_path):
     assert "could not be saved" in dialogs.messages[0]
     assert "sheet.pdf" in dialogs.messages[0]
     assert not dialogs.save.exists()
+
+
+@pytest.mark.parametrize("partial", [b"", b"%PDF-1.4\ntruncated"])
+def test_failed_pdf_rendering_keeps_the_old_file(dialogs, tmp_path, monkeypatch, partial):
+    document = Document().add([square()])
+    sheet = worksheet(document, Planner().plan(document))
+    path = tmp_path / "sheet.pdf"
+    path.write_bytes(b"old")
+
+    buffer = QBuffer()
+    monkeypatch.setattr("vibe_embroidery.ui.worksheet.QBuffer", lambda: buffer)
+    monkeypatch.setattr(
+        "vibe_embroidery.ui.worksheet.print_sheet", lambda *_: buffer.write(partial)
+    )
+    with pytest.raises(OSError, match=r"sheet\.pdf"):
+        save_pdf(sheet, str(path))
+    assert path.read_bytes() == b"old"
 
 
 def test_pdf_export_reports_a_full_disk(qtbot, dialogs, tmp_path, monkeypatch):

@@ -313,6 +313,7 @@
   "Save cutting template": "Schnittvorlage speichern",
   "Worksheet": "Ablaufplan",
   "Save as PDF": "Als PDF speichern",
+  "The PDF for {path} is incomplete.": "Die PDF-Datei für {path} ist unvollständig.",
   "Print...": "Drucken...",
   "Save as PDF...": "Als PDF speichern...",
   "Cutting template...": "Schnittvorlage...",

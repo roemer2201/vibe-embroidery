@@ -152,14 +152,20 @@ def save_pdf(document: QTextDocument, path: str) -> None:
     """Write a PDF file in A4 format."""
     # Printing into a file does not notice a full disk and leaves a damaged document.
     content = QBuffer()
-    content.open(QIODevice.OpenModeFlag.WriteOnly)
+    if not content.open(QIODevice.OpenModeFlag.WriteOnly):
+        raise OSError(f"{path}: {content.errorString()}")
     writer = QPdfWriter(content)
     writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
     writer.setPageMargins(_MARGINS, QPageLayout.Unit.Millimeter)
     writer.setResolution(300)
     print_sheet(document, writer)
     del writer  # completes the document
-    write_atomically(path, bytes(content.data().data()))
+    data = bytes(content.data().data())
+    # QTextDocument.print_ has no success result. Never replace a worksheet with
+    # an empty buffer or an unfinished PDF if the paint device failed.
+    if not data.startswith(b"%PDF-") or not data[-32:].rstrip().endswith(b"%%EOF"):
+        raise OSError(tr("The PDF for {path} is incomplete.", path=path))
+    write_atomically(path, data)
 
 
 def applique_pieces(document: Document) -> list[ShapeElement]:
