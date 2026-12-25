@@ -16,6 +16,7 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString, Polygon
 
+from vibe_embroidery.core.elements import valid_outline
 from vibe_embroidery.digitize.paths import (
     arc_lengths,
     drop_short,
@@ -257,7 +258,8 @@ def _clip(
     reach = math.hypot(high_x - low_x, high_y - low_y) + 1.0
     ends = np.stack([centre - reach * across, centre + reach * across], axis=1)
     # The outline consists of closely spaced samples; most of them are redundant here.
-    area = stroke.area.simplify(0.01)
+    # Those on both sides of a needle-thin tip can cross each other.
+    area = valid_outline(stroke.area.simplify(0.01))
     clipped = shapely.intersection(shapely.linestrings(ends), area)
     parts, owner = shapely.get_parts(clipped, return_index=True)
     lines = (shapely.get_type_id(parts) == 1) & ~shapely.is_empty(parts)

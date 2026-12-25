@@ -25,8 +25,8 @@ from vibe_embroidery.digitize.network import sew_network
 from vibe_embroidery.digitize.paths import path_length, run_stitches, smooth, triple
 from vibe_embroidery.digitize.planner import Cancelled, Planner
 from vibe_embroidery.digitize.quality import coverage, thread_area
-from vibe_embroidery.digitize.satin import SatinParams, satin_polygon
-from vibe_embroidery.digitize.strokes import decompose
+from vibe_embroidery.digitize.satin import SatinParams, _clip, satin_polygon
+from vibe_embroidery.digitize.strokes import EndKind, Stroke, decompose
 from vibe_embroidery.digitize.ties import tie_in, tie_off
 
 THREADS = {t.code: t for t in janome_chart()}
@@ -184,6 +184,17 @@ def test_thin_lines_are_widened():
     runs = satin_polygon(box(0, 0, 20, 0.4), SatinParams(min_width=1.0, pull=0.0, underlay=0))
     points = np.concatenate(runs)
     assert np.ptp(points[:, 1]) == pytest.approx(1.0, abs=0.05)
+
+
+def test_crossing_outline_does_not_stop_the_satin():
+    # The samples on both sides of a needle-thin tip can cross each other.
+    crossing = Polygon([(3, -3), (-1, 3), (-11, 2), (-6, -4), (-3, 11)])
+    assert not crossing.is_valid
+    y = np.arange(-14, 14, 0.4)
+    centre, across = np.column_stack([np.zeros(len(y)), y]), np.tile([1.0, 0.0], (len(y), 1))
+    stroke = Stroke(centre, (EndKind.FREE, EndKind.FREE), crossing, 4.0)
+    for side in _clip(centre, across, stroke, np.full(len(y), np.inf)):
+        assert np.isfinite(side).all()
 
 
 def test_wide_satin_is_split():
