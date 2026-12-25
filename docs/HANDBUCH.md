@@ -225,8 +225,8 @@ noch nicht. Erscheint ein Motiv dafür nicht in der Liste, hilft derselbe Weg: E
 Beim Export zentriert die Anwendung das Motiv. Mit `--no-centre` bleibt die Position erhalten.
 `check` prüft bei JEF und JEF+ die gespeicherte Position im angegebenen Rahmen. Lässt sich die
 Rahmennummer keiner eindeutigen Größe zuordnen, sucht die Anwendung einen passenden Rahmen.
-Bei DST zählt die Motivgröße. Liegt das Motiv durch den Startpunkt außerhalb des Rahmens,
-erscheint ein Hinweis. Mit `--hoop` gibst du den Rahmen für die Prüfung selbst vor,
+Bei DST zählt die Motivgröße. Beginnt die Datei nicht in der Mitte des Motivs und passt es deshalb
+vielleicht in keinen Rahmen, erscheint ein Hinweis. Mit `--hoop` gibst du den Rahmen für die Prüfung selbst vor,
 etwa mit `vibe-embroidery-cli check motiv.jef --hoop RE20b`.
 
 Die Endung der Ausgabedatei bestimmt, was entsteht. Mehrere Ausgaben auf einmal sind möglich:

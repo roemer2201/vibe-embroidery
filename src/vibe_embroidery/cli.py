@@ -252,12 +252,13 @@ def _check(options: argparse.Namespace) -> int:
     for path in options.file:
         # JEF files count from the middle of the hoop, DST files from an arbitrary start.
         centre = {EXTENSION: True, ".dst": None}.get(path.suffix.lower(), False)
-        document, plan, info = _load(path, centre=centre is not False)
+        document, plan, info = _load(path)
         code = info.hoop_code if info else None
         if options.hoop:
             document = replace(document, hoop_id=options.hoop)
-        elif code is not None and (hoop := hoop_for_jef_code(code, learned)) is not None:
-            document = replace(document, hoop_id=hoop.id)
+        elif code is not None:
+            hoop = hoop_for_jef_code(code, learned, plan.bounds.width)
+            document = replace(document, hoop_id=hoop.id) if hoop else document
         issues = check_plan(plan, document, centre=centre)
         if code == JEF_PLACEHOLDER:
             issues.append(Issue(Severity.WARNING, "placeholder", {"code": code}))

@@ -11,6 +11,8 @@ from PIL import Image, ImageDraw
 from vibe_embroidery.cli import main
 from vibe_embroidery.core.config import Config
 from vibe_embroidery.core.project_io import load_project
+from vibe_embroidery.core.stitchplan import PlanStep, StitchPlan, StitchRun
+from vibe_embroidery.core.threads import janome_chart
 from vibe_embroidery.formats import WriteOptions, read_design, write_design
 from vibe_embroidery.lettering.monogram import spec_from_recipe
 
@@ -113,9 +115,10 @@ def test_editable_jef_info_and_damaged_input(editable_jef, tmp_path, capsys):
 def test_off_centre_machine_file_is_checked_at_its_actual_position(sample_plan, tmp_path, capsys):
     source, target = tmp_path / "off.dst", tmp_path / "off.jef"
     write_design(sample_plan.moved(60, 0), source, WriteOptions(centre=False))
-    # DST does not know the middle of the hoop, so this is only a hint.
+    # A larger hoop takes the design wherever the machine puts it.
     assert main(["check", str(source)]) == 0
-    assert "warning: The file does not start in the middle" in capsys.readouterr().out
+    assert "does not start in the middle" not in capsys.readouterr().out
+    # DST does not know the middle of the hoop, so this is only a hint.
     assert main(["check", str(source), "--hoop", "RE20b"]) == 0
     assert "warning: The file does not start in the middle" in capsys.readouterr().out
     assert main(["convert", str(source), str(target), "--no-centre"]) == 0
@@ -127,11 +130,27 @@ def test_off_centre_machine_file_is_checked_at_its_actual_position(sample_plan, 
     assert main(["check", str(target), "--hoop", "RE20b"]) == 0
 
 
-@pytest.mark.parametrize("code", [2, 15, 41])
+def test_dst_that_fits_no_hoop_at_its_position_gives_a_hint(sample_plan, tmp_path, capsys):
+    write_design(sample_plan.moved(200, 0), tmp_path / "far.dst", WriteOptions(centre=False))
+    assert main(["check", str(tmp_path / "far.dst")]) == 0
+    assert "warning: The file does not start in the middle" in capsys.readouterr().out
+
+
+def test_wide_design_with_the_ambiguous_hoop_code_is_no_error(tmp_path, capsys):
+    # Code 4 stands for 200 x 200 or 230 x 200 mm, depending on the source.
+    points = np.array([[-112, -95], [112, 95]])
+    plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
+    write_design(plan, tmp_path / "wide.jef")
+    assert read_design(tmp_path / "wide.jef").info.hoop_code == 4
+    main(["check", str(tmp_path / "wide.jef")])
+    assert "does not fit" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("code", [2, 4, 15, 41])
 def test_check_uses_the_hoop_in_the_file_unless_overridden(sample_plan, tmp_path, capsys, code):
     source = tmp_path / "off.jef"
     # The design fits when centred. Its saved position requires a larger hoop.
-    offset = (0, -110) if code == 41 else (60, 0)
+    offset = (0, -110) if code in (4, 41) else (60, 0)
     write_design(sample_plan.moved(*offset), source, WriteOptions(hoop_code=code, centre=False))
     assert main(["check", str(source)]) == 1
     assert "current position" in capsys.readouterr().out

@@ -103,9 +103,13 @@ KNOWN_JEF_HOOPS: tuple[tuple[int, float, float], ...] = (
 JEF_PLACEHOLDER = 0xFFFF
 
 
-def hoop_for_jef_code(code: int, learned: Mapping[str, int]) -> Hoop | None:
-    """Resolve a file's code only when it identifies a single size."""
-    if code == JEF_PLACEHOLDER:
+def hoop_for_jef_code(code: int, learned: Mapping[str, int], width: float) -> Hoop | None:
+    """Resolve a file's code only when it identifies a single size.
+
+    The sources disagree about code 4, it stands for 200 x 200 or 230 x 200 mm. A design
+    of more than 200 mm in ``width`` was made for the larger one.
+    """
+    if code == JEF_PLACEHOLDER or (code == 4 and width > 200):
         return None
     matches = [h for h in HOOPS if h.jef_code == code]
     for hoop_id, value in learned.items():
