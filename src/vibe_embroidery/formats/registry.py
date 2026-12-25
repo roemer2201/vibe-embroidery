@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from vibe_embroidery.core.files import write_atomically
@@ -58,6 +58,10 @@ def read_design(path: str | os.PathLike[str]) -> DesignFile:
     design = file_format.decode(source.read_bytes(), source.stem)
     if len(design.plan) == 0:
         raise FormatError("the file contains no stitches")
+    # The header flags of JEF+ are also used by older JEF files.
+    if source.suffix.lower() in file_format.also_reads:
+        info = replace(design.info, format=source.suffix[1:].upper())
+        return replace(design, info=info)
     return design
 
 

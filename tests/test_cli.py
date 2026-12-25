@@ -98,6 +98,18 @@ def test_check_reports_errors_by_exit_status(tmp_path, capsys):
     assert "does not fit" in capsys.readouterr().out
 
 
+def test_editable_jef_info_and_damaged_input(editable_jef, tmp_path, capsys):
+    assert main(["info", "--json", str(editable_jef)]) == 0
+    (data,) = json.loads(capsys.readouterr().out)
+    assert data["format"] == "JEF+"
+    target = tmp_path / "output.jef"
+    target.write_bytes(b"keep")
+    editable_jef.write_bytes(editable_jef.read_bytes()[:-4])
+    assert main(["convert", str(editable_jef), str(target)]) == 1
+    assert "damaged JEF" in capsys.readouterr().err
+    assert target.read_bytes() == b"keep"
+
+
 def test_off_centre_machine_file_is_checked_at_its_actual_position(sample_plan, tmp_path, capsys):
     source, target = tmp_path / "off.dst", tmp_path / "off.jef"
     write_design(sample_plan.moved(60, 0), source, WriteOptions(centre=False))

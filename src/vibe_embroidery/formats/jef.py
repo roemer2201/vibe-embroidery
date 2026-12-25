@@ -5,7 +5,7 @@ Header layout (little endian, 32 bit), as far as it is publicly known:
 ====== =====================================================================
 offset content
 ====== =====================================================================
-0      offset of the first stitch: 0x74 + 8 * number of colours
+0      offset of the first stitch: 0x74 + 8 * number of colours in ordinary JEF
 4      flags: 0x14, 0x0A in files without a date, 0x01 in older files of Janome
 8      date as text, 14 characters, followed by two zero bytes
 24     number of colours
@@ -20,8 +20,7 @@ offset content
 ====== =====================================================================
 
 JEF+, the editable format of Janome, has the same header with the flags 0x01 and the
-same stitch records. The names of the threads stand between header and stitches, so
-the offset of the first stitch is larger.
+same stitch records. Extra data can appear before and after the stitch list.
 """
 
 from __future__ import annotations
@@ -52,6 +51,26 @@ _HOOP_CODE_OFFSET = 32
 _EXTENTS_OFFSET = 36
 
 
+def _count_changes(data: bytes, offset: int) -> int:
+    """Check record boundaries and count thread changes up to the end of the design."""
+    # pystitch silently returns a partial pattern on EOF or an unknown command.
+    # Searching for the end bytes is ambiguous inside a jump or the JEF+ details.
+    changes = 0
+    while offset + 1 < len(data):
+        if data[offset] != 0x80:
+            offset += 2
+            continue
+        command = data[offset + 1]
+        if command == 0x10:
+            return changes
+        if command == 0x01:
+            changes += 1
+        elif command != 0x02:
+            raise FormatError("damaged JEF file: unknown stitch command {code}", code=command)
+        offset += 4
+    raise FormatError("damaged JEF file: incomplete stitch list")
+
+
 def decode(data: bytes, name: str = "") -> DesignFile:
     """Parse the content of a JEF or JEF+ file."""
     if len(data) < _HEADER_SIZE + 2:
@@ -61,6 +80,7 @@ def decode(data: bytes, name: str = "") -> DesignFile:
     if not _HEADER_SIZE <= offset < len(data) or offset < _HEADER_SIZE + 4 * colours:
         raise FormatError("not a JEF file: the header is inconsistent")
 
+    changes = _count_changes(data, offset)
     chart = janome_chart()
     indexes = struct.unpack_from(f"<{colours}i", data, _HEADER_SIZE)
     pattern = EmbPattern()
@@ -73,8 +93,7 @@ def decode(data: bytes, name: str = "") -> DesignFile:
             threads.append(thread)
             pattern.threadlist.append(thread)
     # Files in the wild sometimes contain more colour changes than colours.
-    changes = data.count(b"\x80\x01", offset)
-    padding = default_threads(max(1, changes + 1))
+    padding = default_threads(max(1, changes + 1 - colours))
     pattern.threadlist.extend(padding)
     threads.extend(padding)
 

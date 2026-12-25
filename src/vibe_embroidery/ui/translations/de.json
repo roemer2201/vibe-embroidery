@@ -11,6 +11,8 @@
   "not a JEF file: too short": "keine JEF-Datei: zu kurz",
   "not a JEF file: the header is inconsistent": "keine JEF-Datei: Der Kopf der Datei ist widersprüchlich",
   "damaged JEF file: {error}": "beschädigte JEF-Datei: {error}",
+  "damaged JEF file: unknown stitch command {code}": "beschädigte JEF-Datei: unbekannter Stichbefehl {code}",
+  "damaged JEF file: incomplete stitch list": "beschädigte JEF-Datei: unvollständige Stichliste",
   "invalid JEF hoop code: {code}": "ungültiger JEF-Rahmencode: {code}",
   "At its current position the design extends outside the hoop {hoop}.": "An seiner aktuellen Position ragt das Motiv über den Rahmen {hoop} hinaus.",
   "The file does not start in the middle of the design. If the machine puts the start into the middle of the hoop, the design extends outside the hoop {hoop}.": "Die Datei beginnt nicht in der Mitte des Motivs. Legt die Maschine den Startpunkt in die Mitte des Rahmens, ragt das Motiv über den Rahmen {hoop} hinaus.",

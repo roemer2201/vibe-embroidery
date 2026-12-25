@@ -49,13 +49,16 @@ def test_files_of_older_janome_software_are_read(sample_plan):
     data = bytearray(JEF.encode(sample_plan, WriteOptions())[0])
     wanted = JEF.decode(bytes(data)).plan
     struct.pack_into("<I", data, 4, 1)
-    again = JEF.decode(bytes(data)).plan
+    design = JEF.decode(bytes(data))
+    assert design.info.format == "JEF"
+    again = design.plan
     assert np.array_equal(again.flat.xy, wanted.flat.xy)
     assert [b.thread for b in again.colour_blocks] == [b.thread for b in wanted.colour_blocks]
 
 
 def test_editable_jef_can_be_read_but_not_written(sample_plan, editable_jef):
     design = read_design(editable_jef)
+    assert design.info.format == "JEF+"
     assert len(design.plan.flat) == len(sample_plan.flat)
     assert [b.thread for b in design.plan.colour_blocks] == [
         b.thread for b in sample_plan.colour_blocks
@@ -63,6 +66,25 @@ def test_editable_jef_can_be_read_but_not_written(sample_plan, editable_jef):
     assert design.info.hoop_code == 42
     with pytest.raises(FormatError, match="unsupported file type"):
         write_design(sample_plan, editable_jef.with_name("new.jef+"))
+
+
+@pytest.mark.parametrize("cut", [1, 2, 4, 17])
+def test_incomplete_jef_stitch_list_is_rejected(editable_jef, cut):
+    with pytest.raises(FormatError, match="damaged JEF"):
+        JEF.decode(editable_jef.read_bytes()[:-cut])
+
+
+def test_jef_stitch_commands_are_checked_up_to_the_end_marker(editable_jef):
+    data = editable_jef.read_bytes()
+    before = JEF.decode(data).plan
+    # Extra JEF+ details after the end must not be interpreted as stitches.
+    again = JEF.decode(data + b"\x80\x01\x80\x7f").plan
+    np.testing.assert_array_equal(before.flat.xy, again.flat.xy)
+    with pytest.raises(FormatError, match="damaged JEF"):
+        JEF.decode(data[:-2] + b"\x80\x7f\x00\x00\x80\x10")
+    # A displacement containing the same bytes as END is still part of the jump.
+    with pytest.raises(FormatError, match="damaged JEF"):
+        JEF.decode(data[:-2] + b"\x80\x02\x80\x10")
 
 
 def stopped_plan():
