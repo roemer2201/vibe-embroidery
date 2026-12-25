@@ -20,6 +20,7 @@
   "unsupported file type: {extension}": "nicht unterstützter Dateityp: {extension}",
   "the file contains no stitches": "die Datei enthält keine Stiche",
   "the design contains no stitches": "das Motiv enthält keine Stiche",
+  "The outline of element {number} is empty. This element will be skipped.": "Der Umriss von Element {number} ist leer. Dieses Element wird übersprungen.",
   "cannot read the drawing": "die Zeichnung ist nicht lesbar",
   "cannot read the picture: {error}": "das Bild ist nicht lesbar: {error}",
   "the picture is too large": "das Bild ist zu groß",

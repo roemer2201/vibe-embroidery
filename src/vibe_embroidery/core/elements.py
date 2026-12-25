@@ -100,7 +100,11 @@ class ShapeElement:
 
     @property
     def is_applique(self) -> bool:
-        return self.settings.stitch_type is StitchType.APPLIQUE and self.is_area
+        return (
+            self.settings.stitch_type is StitchType.APPLIQUE
+            and self.is_area
+            and not self.geometry.is_empty
+        )
 
     @property
     def is_area(self) -> bool:

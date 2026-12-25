@@ -5,11 +5,12 @@ import re
 import numpy as np
 import pytest
 from PIL import Image
-from shapely.geometry import Point, box
+from shapely.geometry import Point, Polygon, box
 
 from vibe_embroidery.core.checks import Severity, check_plan, density_map
 from vibe_embroidery.core.document import Document
 from vibe_embroidery.core.elements import ShapeElement, StitchElement, StitchSettings, StitchType
+from vibe_embroidery.core.project_io import load_project, save_project
 from vibe_embroidery.core.stitchplan import StitchPlan, StitchRun
 from vibe_embroidery.core.threads import janome_chart
 from vibe_embroidery.digitize.planner import Planner
@@ -98,6 +99,20 @@ def test_cutting_template_has_the_original_size():
 def test_cutting_template_can_be_mirrored():
     piece = shape(box(0, 0, 40, 10).union(box(0, 0, 10, 30)), StitchType.APPLIQUE)
     assert cutting_template([piece]) != cutting_template([piece], mirrored=True)
+
+
+def test_collapsed_outline_does_not_spoil_the_cutting_template(tmp_path):
+    # Rounding in early projects can leave an entire piece on a single line.
+    collapsed = shape(Polygon([(0, 0), (1, 0), (2, 0)]), StitchType.APPLIQUE)
+    good = shape(box(10, 10, 40, 30), StitchType.APPLIQUE)
+    project = tmp_path / "rounded.vemb"
+    save_project(Document().add([collapsed, good]), project)
+    document = load_project(project)
+    first, second = document.elements
+    assert first.geometry.is_empty
+    assert cutting_template([first, second]) == cutting_template([good])
+    assert not first.is_applique
+    assert codes(document)["empty_shape"].severity is Severity.WARNING
 
 
 @pytest.mark.parametrize("background", [(255, 255, 255, 255), (0, 0, 0, 0)])

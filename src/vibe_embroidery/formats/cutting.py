@@ -26,7 +26,9 @@ def cutting_template(pieces: Sequence[ShapeElement], mirrored: bool = False) -> 
     y = _MARGIN
     width = 60.0
     parts = []
-    for number, piece in enumerate(pieces, start=1):
+    # Empty outlines have NaN bounds, which would invalidate every following piece.
+    usable = (piece for piece in pieces if not piece.geometry.is_empty)
+    for number, piece in enumerate(usable, start=1):
         geometry = piece.geometry
         if mirrored:
             geometry = affinity.scale(geometry, -1.0, 1.0, origin=(0, 0))

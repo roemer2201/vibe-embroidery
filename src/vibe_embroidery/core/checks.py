@@ -39,6 +39,7 @@ class Severity(enum.Enum):
 
 MESSAGES: dict[str, str] = {
     "empty": "The design contains no stitches.",
+    "empty_shape": "The outline of element {number} is empty. This element will be skipped.",
     "hoop": "The design ({width:.0f} x {height:.0f} mm) does not fit into the hoop {hoop}.",
     "position": "At its current position the design extends outside the hoop {hoop}.",
     "placeholder": "The JEF file uses the placeholder {code} for the hoop. "
@@ -79,7 +80,7 @@ def check_plan(plan: StitchPlan, document: Document, *, centre: bool | None = Tr
     issues = _check_size(plan, document, centre)
     issues += _check_lengths(plan)
     issues += _check_density(plan)
-    issues += _check_appliques(plan, document)
+    issues += _check_shapes(plan, document)
     order = list(Severity)
     return sorted(issues, key=lambda issue: order.index(issue.severity))
 
@@ -162,12 +163,15 @@ def _check_density(plan: StitchPlan) -> list[Issue]:
     return [Issue(Severity.WARNING, "dense", {"area": area}, position)]
 
 
-def _check_appliques(plan: StitchPlan, document: Document) -> list[Issue]:
+def _check_shapes(plan: StitchPlan, document: Document) -> list[Issue]:
     issues = []
     if any(block.role is Role.PLACEMENT for block in plan.colour_blocks):
         issues.append(Issue(Severity.INFO, "applique_stops"))
-    for element in document.elements:
+    for number, element in enumerate(document.elements, start=1):
         if not isinstance(element, ShapeElement) or not element.visible:
+            continue
+        if element.geometry.is_empty:
+            issues.append(Issue(Severity.WARNING, "empty_shape", {"number": number}))
             continue
         if element.is_applique:
             narrow = element.settings.cover_width + 3.0
