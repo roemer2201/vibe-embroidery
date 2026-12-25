@@ -42,6 +42,7 @@
   "Rotate": "Drehen",
   "Saved and checked: {path}, {count} stitches": "Gespeichert und geprüft: {path}, {count} Stiche",
   "Choose a JEF file for the hoop {hoop}": "JEF-Datei für den Rahmen {hoop} auswählen",
+  "This file only contains the placeholder {code}. Choose another file.": "Diese Datei enthält nur den Platzhalter {code}. Bitte wähle eine andere Datei.",
   "This file uses the hoop code {code}. Use it for the hoop {hoop} from now on?\n\nThis is only right if the file was made for exactly this hoop.": "Diese Datei enthält den Rahmencode {code}. Soll er ab jetzt für den Rahmen {hoop} verwendet werden?\n\nDas ist nur richtig, wenn die Datei für genau diesen Rahmen erstellt wurde.",
   "Save for the embroidery machine": "Für die Stickmaschine speichern",
   "JEF - Janome, with thread colours (recommended)": "JEF - Janome, mit Garnfarben (empfohlen)",

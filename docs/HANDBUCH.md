@@ -204,7 +204,9 @@ Die Nummer lässt sich aus einer vorhandenen Datei lesen:
 2. **Extras > Einstellungen** öffnen, den Rahmen auswählen, **Aus einer Datei lesen** anklicken.
 3. Ab jetzt schreibt die Anwendung diese Nummer.
 
-Bis dahin ist DST der sichere Weg, denn dieses Format kennt keine Rahmennummer.
+Fehlt die Nummer und benötigt das Motiv den RE36b, schreibt die Anwendung den Platzhalter
+`65535` in die JEF-Datei. Diesen Wert übernimmt sie beim Einlesen nicht als Rahmennummer.
+Bis die Nummer feststeht, lässt sich das Motiv als DST speichern. Dieses Format kennt keine Rahmennummer.
 
 Die Nummern für SQ14b und RE28b stammen aus Dateien von Janome und einem Partner. An einer Maschine geprüft sind sie
 noch nicht. Erscheint ein Motiv dafür nicht in der Liste, hilft derselbe Weg: Eine gelesene Nummer hat Vorrang.

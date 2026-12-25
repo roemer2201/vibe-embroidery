@@ -219,3 +219,8 @@ def test_invalid_settings_do_not_break_startup_or_export():
         '{"hoop_codes":{"RE28b":29,"RE36b":-2,"B":true},"window":{"geometry":1,"state":null}}'
     )
     assert Config.load() == Config(hoop_codes={"RE28b": 29})
+
+
+def test_settings_ignore_a_placeholder_learned_from_an_export():
+    Config(hoop_codes={"RE36b": 65535, "RE28b": 29, "A": 0}).save()
+    assert Config.load().hoop_codes == {"RE28b": 29, "A": 0}

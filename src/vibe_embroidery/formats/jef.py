@@ -34,7 +34,7 @@ import pystitch
 from pystitch import EmbPattern
 from pystitch.JefReader import read_jef_stitches
 
-from vibe_embroidery.core.hoops import HoopCodeChoice, choose_jef_code
+from vibe_embroidery.core.hoops import JEF_PLACEHOLDER, HoopCodeChoice, choose_jef_code
 from vibe_embroidery.core.stitchplan import Bounds, StitchPlan
 from vibe_embroidery.core.threads import Thread, default_threads, janome_chart
 from vibe_embroidery.formats.base import (
@@ -109,7 +109,7 @@ def encode(plan: StitchPlan, options: WriteOptions) -> tuple[bytes, HoopCodeChoi
 
     width, height = plan.bounds.required_field(options.centre)
     if options.hoop_code is not None:
-        choice = HoopCodeChoice(options.hoop_code, True)
+        choice = HoopCodeChoice(options.hoop_code, options.hoop_code != JEF_PLACEHOLDER)
     else:
         choice = choose_jef_code(width, height, options.hoop, options.learned_hoop_codes)
     if not 0 <= choice.code <= 0xFFFFFFFF:

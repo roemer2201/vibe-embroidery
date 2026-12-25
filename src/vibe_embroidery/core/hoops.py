@@ -100,7 +100,7 @@ KNOWN_JEF_HOOPS: tuple[tuple[int, float, float], ...] = (
     (41, 200, 280),
 )
 # JPX files that a partner of Janome offers for the RE36b contain this instead of a code.
-_NO_CODE = 0xFFFF
+JEF_PLACEHOLDER = 0xFFFF
 
 
 def choose_jef_code(
@@ -117,7 +117,7 @@ def choose_jef_code(
     is a mere attempt and marked as undocumented.
     """
     if hoop is not None and hoop.fits(width, height):
-        if learned and hoop.id in learned:
+        if learned and hoop.id in learned and learned[hoop.id] != JEF_PLACEHOLDER:
             return HoopCodeChoice(learned[hoop.id], True)
         if hoop.jef_code is not None:
             return HoopCodeChoice(hoop.jef_code, True)
@@ -125,4 +125,4 @@ def choose_jef_code(
         if width <= max_width and height <= max_height:
             return HoopCodeChoice(code, True)
     # According to one source, code 4 stands for 230 x 200 mm.
-    return HoopCodeChoice(4 if height <= 200 else _NO_CODE, False)
+    return HoopCodeChoice(4 if height <= 200 else JEF_PLACEHOLDER, False)

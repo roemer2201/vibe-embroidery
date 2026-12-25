@@ -378,6 +378,18 @@ def test_hoop_code_is_read_from_a_file_saved_by_the_machine(qtbot, dialogs, edit
     assert dialog._config.hoop_codes == {"RE36b": 42}
 
 
+def test_exported_placeholder_is_not_learned_as_a_real_code(qtbot, dialogs, tmp_path):
+    dialog = make_export(qtbot, [square(0, -150), square(0, 150)], Config(), "RE36b")
+    dialogs.open = tmp_path / "unknown.jef"
+    write_design(dialog._plan, dialogs.open, dialog.options())
+    assert read_design(dialogs.open).info.hoop_code == 65535
+    dialogs.question = Button.Yes
+    dialog.learn.click()
+    assert "placeholder" in dialogs.messages[0]
+    assert not dialog._config.hoop_codes
+    assert "not publicly documented" in dialog.hoop_note.text()
+
+
 def test_small_design_in_a_large_hoop(qtbot, dialogs):
     dialog = make_export(qtbot, [square()], Config(), "RE36b")
     assert "large enough" in dialog.hoop_note.text()

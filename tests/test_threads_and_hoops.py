@@ -114,6 +114,8 @@ def test_selected_hoop_wins_when_the_design_fits():
 def test_large_hoops_are_not_guessed():
     choice = choose_jef_code(190, 350, get_hoop("RE36b"))
     assert not choice.documented
+    assert choice.code == 65535
+    assert choose_jef_code(190, 350, get_hoop("RE36b"), {"RE36b": 65535}) == choice
     learned = choose_jef_code(190, 350, get_hoop("RE36b"), {"RE36b": 29})
     assert learned.documented
     assert learned.code == 29

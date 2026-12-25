@@ -216,6 +216,12 @@ def test_invalid_hoop_code_is_reported(sample_plan, code):
         encode_design(sample_plan, JEF, WriteOptions(hoop_code=code))
 
 
+def test_forced_placeholder_is_still_undocumented(sample_plan):
+    data, report = encode_design(sample_plan, JEF, WriteOptions(hoop_code=65535))
+    assert JEF.decode(data).info.hoop_code == 65535
+    assert not report.hoop.documented
+
+
 def test_long_moves_are_split_into_legal_records():
     points = np.array([[-95.0, -95.0], [95.0, 95.0], [95.0, 60.0]])
     plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])

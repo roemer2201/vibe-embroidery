@@ -11,7 +11,7 @@ from pathlib import Path
 from vibe_embroidery import APP_ID
 from vibe_embroidery.core.fabrics import DEFAULT_FABRIC_ID
 from vibe_embroidery.core.files import write_atomically
-from vibe_embroidery.core.hoops import DEFAULT_HOOP_ID
+from vibe_embroidery.core.hoops import DEFAULT_HOOP_ID, JEF_PLACEHOLDER
 
 _ENVIRONMENT_VARIABLE = "VIBE_EMBROIDERY_CONFIG_DIR"
 _MAX_RECENT = 10
@@ -64,7 +64,9 @@ class Config:
             if isinstance(value, type(default)):
                 setattr(config, name, value)
         config.hoop_codes = {
-            k: v for k, v in config.hoop_codes.items() if type(v) is int and 0 <= v <= 0xFFFFFFFF
+            k: v
+            for k, v in config.hoop_codes.items()
+            if type(v) is int and 0 <= v <= 0xFFFFFFFF and v != JEF_PLACEHOLDER
         }
         config.window = {
             k: v for k, v in config.window.items() if isinstance(v, str) and v.isascii()

@@ -27,7 +27,7 @@ from vibe_embroidery.core.checks import Issue, Severity
 from vibe_embroidery.core.config import Config
 from vibe_embroidery.core.document import Document
 from vibe_embroidery.core.drives import machine_folder, removable_drives
-from vibe_embroidery.core.hoops import HOOPS, choose_jef_code
+from vibe_embroidery.core.hoops import HOOPS, JEF_PLACEHOLDER, choose_jef_code
 from vibe_embroidery.core.stitchplan import Role, StitchPlan
 from vibe_embroidery.formats import FormatError, WriteOptions, read_design, write_design
 from vibe_embroidery.formats.base import ascii_name
@@ -209,7 +209,7 @@ class ExportDialog(QDialog):
         width, height = self._plan.bounds.required_field(self.centre.isChecked())
         choice = choose_jef_code(width, height, document.hoop, self._config.hoop_codes)
         label = names.hoop_label(document.hoop_id)
-        learned = document.hoop_id in self._config.hoop_codes
+        learned = choice.documented and self._config.hoop_codes.get(document.hoop_id) == choice.code
         if not document.hoop.fits(width, height):
             text = tr("The design does not fit into the hoop {hoop}.", hoop=label)
         elif learned:
@@ -314,6 +314,13 @@ def learn_hoop_code(hoop_id: str, config: Config, parent: QWidget) -> bool:
         QMessageBox.warning(parent, APP_NAME, error_text(error))
         return False
     if code is None:
+        return False
+    if code == JEF_PLACEHOLDER:
+        QMessageBox.warning(
+            parent,
+            APP_NAME,
+            tr("This file only contains the placeholder {code}. Choose another file.", code=code),
+        )
         return False
     button = QMessageBox.StandardButton
     answer = QMessageBox.question(
