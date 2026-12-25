@@ -257,7 +257,8 @@ def _check(options: argparse.Namespace) -> int:
         if options.hoop:
             document = replace(document, hoop_id=options.hoop)
         elif code is not None:
-            hoop = hoop_for_jef_code(code, learned, plan.bounds.width)
+            field_width, _ = plan.bounds.required_field(centre=False)
+            hoop = hoop_for_jef_code(code, learned, field_width)
             document = replace(document, hoop_id=hoop.id) if hoop else document
         issues = check_plan(plan, document, centre=centre)
         if code == JEF_PLACEHOLDER:

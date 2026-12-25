@@ -123,3 +123,9 @@ def test_large_hoops_are_not_guessed():
 
 def test_a_code_read_from_a_file_replaces_the_known_one():
     assert choose_jef_code(40, 40, get_hoop("RE28b"), {"RE28b": 29}).code == 29
+
+
+def test_code_four_is_not_suggested_beyond_either_possible_size():
+    assert choose_jef_code(230, 200).code == 4
+    assert choose_jef_code(234, 200).code == 65535
+    assert choose_jef_code(210, 210).code == 65535

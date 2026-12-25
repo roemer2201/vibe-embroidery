@@ -230,6 +230,10 @@ Bei DST zählt die Motivgröße. Beginnt die Datei nicht in der Mitte des Motivs
 vielleicht in keinen Rahmen, erscheint ein Hinweis. Mit `--hoop` gibst du den Rahmen für die Prüfung selbst vor,
 etwa mit `vibe-embroidery-cli check motiv.jef --hoop RE20b`.
 
+Für den JEF-Code 4 sind zwei Rahmengrößen beschrieben. Wenn die gespeicherte Position mehr
+als 200 mm Breite erfordert, prüft `check` mit 230 × 200 mm. Für den quadratischen Rahmen
+der MC 550E wähle ausdrücklich `--hoop SQ20b`. Dann gilt stets die Grenze von 200 × 200 mm.
+
 Die Endung der Ausgabedatei bestimmt, was entsteht. Mehrere Ausgaben auf einmal sind möglich:
 
 | Endung | Inhalt |

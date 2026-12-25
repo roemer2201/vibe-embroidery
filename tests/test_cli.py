@@ -142,8 +142,22 @@ def test_wide_design_with_the_ambiguous_hoop_code_is_no_error(tmp_path, capsys):
     plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
     write_design(plan, tmp_path / "wide.jef")
     assert read_design(tmp_path / "wide.jef").info.hoop_code == 4
-    main(["check", str(tmp_path / "wide.jef")])
+    assert main(["check", str(tmp_path / "wide.jef")]) == 0
     assert "does not fit" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "status"),
+    [(-70, 110, 0), (-115, 115, 0), (-114, 116, 1), (-116, 116, 1)],
+)
+def test_code_four_checks_the_field_at_the_saved_position(tmp_path, left, right, status):
+    points = np.array([[left, 0], [right, 0]])
+    plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
+    path = tmp_path / "field.jef"
+    write_design(plan, path, WriteOptions(centre=False, hoop_code=4))
+    assert main(["check", str(path)]) == status
+    assert main(["check", str(path), "--hoop", "SQ20b"]) == 1
+    assert main(["check", str(path), "--hoop", "MB_M1"]) == 0
 
 
 @pytest.mark.parametrize("code", [2, 4, 15, 41])

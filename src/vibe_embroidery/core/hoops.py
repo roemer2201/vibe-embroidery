@@ -101,15 +101,17 @@ KNOWN_JEF_HOOPS: tuple[tuple[int, float, float], ...] = (
 )
 # JPX files that a partner of Janome offers for the RE36b contain this instead of a code.
 JEF_PLACEHOLDER = 0xFFFF
+# The wider interpretation of code 4 in [F1], not an additional MC 550E hoop.
+_WIDE_CODE_4 = custom_hoop(230, 200)
 
 
-def hoop_for_jef_code(code: int, learned: Mapping[str, int], width: float) -> Hoop | None:
-    """Resolve a file's code only when it identifies a single size.
+def hoop_for_jef_code(code: int, learned: Mapping[str, int], width: float = 0) -> Hoop | None:
+    """Resolve a file's code using the field width required at the saved position.
 
-    The sources disagree about code 4, it stands for 200 x 200 or 230 x 200 mm. A design
-    of more than 200 mm in ``width`` was made for the larger one.
+    For code 4 the sources disagree. Beyond 200 mm only the 230 x 200 interpretation
+    could fit. Falling back to any large hoop would also accept the 240 mm MB frame.
     """
-    if code == JEF_PLACEHOLDER or (code == 4 and width > 200):
+    if code == JEF_PLACEHOLDER:
         return None
     matches = [h for h in HOOPS if h.jef_code == code]
     for hoop_id, value in learned.items():
@@ -118,6 +120,8 @@ def hoop_for_jef_code(code: int, learned: Mapping[str, int], width: float) -> Ho
     # B and RE20b share a code but have the same dimensions.
     if len({(h.width, h.height) for h in matches}) != 1:
         return None
+    if code == 4 and width > matches[0].width:
+        return _WIDE_CODE_4
     return matches[0]
 
 
@@ -142,5 +146,4 @@ def choose_jef_code(
     for code, max_width, max_height in KNOWN_JEF_HOOPS:
         if width <= max_width and height <= max_height:
             return HoopCodeChoice(code, True)
-    # According to one source, code 4 stands for 230 x 200 mm.
-    return HoopCodeChoice(4 if height <= 200 else JEF_PLACEHOLDER, False)
+    return HoopCodeChoice(4 if _WIDE_CODE_4.fits(width, height) else JEF_PLACEHOLDER, False)
