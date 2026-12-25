@@ -115,6 +115,27 @@ def test_repeated_jef_colour_still_means_a_pause():
     assert [s.run.stop for s in again] == [False, True, True, False]
 
 
+@pytest.mark.parametrize("file_format", FORMATS, ids=lambda f: f.id)
+@pytest.mark.parametrize("trims", [True, False])
+@pytest.mark.parametrize("edit", ["recolour", "remove_first"])
+def test_edited_stops_do_not_create_empty_colour_blocks(file_format, trims, edit):
+    steps = list(stopped_plan())
+    if edit == "recolour":
+        steps[1] = PlanStep(janome_chart()[2], steps[1].run)
+    else:
+        del steps[0]
+    plan = StitchPlan.from_steps(steps)
+    data, _ = encode_design(plan, file_format, WriteOptions(trims=trims))
+    # Empty blocks disappear on readback. Check the actual number of machine commands.
+    if file_format is JEF:
+        assert struct.unpack_from("<I", data, 24)[0] == len(plan.colour_blocks)
+        again = JEF.decode(data).plan
+        assert [s.thread for s in again] == [s.thread for s in plan]
+        assert not again.steps[0].run.stop
+    else:
+        assert int(DST.decode(data).info.fields["CO"]) == len(plan.colour_blocks) - 1
+
+
 def test_verification_checks_where_colour_changes_happen():
     points = np.array([[0, 0], [1, 0], [2, 0], [3, 0]])
 

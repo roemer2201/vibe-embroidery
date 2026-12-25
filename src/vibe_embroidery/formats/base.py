@@ -105,10 +105,13 @@ def plan_to_pattern(plan: StitchPlan, options: WriteOptions) -> EmbPattern:
             if options.trims:
                 pattern.add_command(TRIM)
             pattern.add_command(COLOR_CHANGE)
-        elif step.run.lead is Lead.TRIM and options.trims:
-            pattern.add_command(TRIM)
-        if step.run.stop:
-            pattern.add_command(STOP)
+        else:
+            if step.run.lead is Lead.TRIM and options.trims:
+                pattern.add_command(TRIM)
+            # Editing an imported block can leave a pause on the first run or on a
+            # thread change. Only a pause between runs of the same colour needs STOP.
+            if step.run.stop:
+                pattern.add_command(STOP)
         points = np.rint((step.run.points - offset) * UNITS_PER_MM).astype(int)
         if previous is not None and step.run.lead is not Lead.SEW:
             pattern.add_stitch_absolute(JUMP, int(points[0][0]), int(points[0][1]))
