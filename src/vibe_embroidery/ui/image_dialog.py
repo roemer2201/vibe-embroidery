@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,6 +62,8 @@ from vibe_embroidery.ui.renderer import shape_path
 from vibe_embroidery.ui.widgets import Choice, Millimetres, OptionColumn, ThreadButton, hint
 from vibe_embroidery.ui.worker import Worker
 
+log = logging.getLogger(__name__)
+
 _LARGEST = 120.0  # proposed size of the longer side, mm
 _DELAY = 350  # milliseconds without changes until the picture is separated again
 
@@ -84,6 +87,7 @@ class ImageDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("Convert picture: {name}", name=path.name))
         self._original = load_picture(path)
+        log.info("picture %s: %d x %d pixels", path, self._original.width, self._original.height)
         self._cropped = crop_margins(self._original)
         self._tracing: Tracing | LineTracing | None = None
         self._rows: list[_Row] = []
@@ -346,12 +350,17 @@ class ImageDialog(QDialog):
         job: Callable[[Callable[[], bool]], object]
         if self.mode_lines.isChecked():
             options = self._line_options()
+            log.debug("tracing lines, %.1f mm: %s", width, options)
             job = lambda _: trace_lines(picture, width, options)  # noqa: E731
         else:
             colours = self.colours.value() if self.colours.value() > 1 else 0
             smoothing = self.smoothing.value
             assert isinstance(smoothing, int)
             smallest = self.min_area.value()
+            log.debug(
+                "tracing areas, %.1f mm: %d colours, smoothing %d, smallest %.1f mm2",
+                width, colours, smoothing, smallest,
+            )  # fmt: skip
             job = lambda _: trace_graphic(  # noqa: E731
                 picture, width, colours, smoothing, smallest
             )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -35,7 +36,9 @@ from vibe_embroidery.ui import names
 from vibe_embroidery.ui.i18n import error_text, integer, tr
 from vibe_embroidery.ui.icons import icon
 from vibe_embroidery.ui.info import issue_text, summary
-from vibe_embroidery.ui.widgets import Choice, fit_height, hint, push_button
+from vibe_embroidery.ui.widgets import Choice, fit_height, hint, push_button, show_warning
+
+log = logging.getLogger(__name__)
 
 _OTHER = "other"
 
@@ -159,8 +162,10 @@ class ExportDialog(QDialog):
     # Target ------------------------------------------------------------------------
 
     def _fill_places(self) -> None:
+        drives = removable_drives()
+        log.debug("removable drives: %s", [str(drive.root) for drive in drives])
         entries: list[tuple[object, str]] = [
-            (drive.root, tr("USB stick {name}", name=drive.label)) for drive in removable_drives()
+            (drive.root, tr("USB stick {name}", name=drive.label)) for drive in drives
         ]
         entries.append((_OTHER, tr("Other folder")))
         self.place.set_entries(entries)
@@ -259,9 +264,7 @@ class ExportDialog(QDialog):
         try:
             self._save()
         except (OSError, FormatError) as error:
-            QMessageBox.warning(
-                self, APP_NAME, tr("The file could not be saved.") + "\n\n" + error_text(error)
-            )
+            show_warning(self, tr("The file could not be saved.") + "\n\n" + error_text(error))
 
     def _save(self) -> None:
         path = self.path
@@ -282,6 +285,7 @@ class ExportDialog(QDialog):
                 raise OSError(tr("The USB stick is no longer available."))
             machine_folder(root, create=True)
         report = write_design(self._plan, path, self.options())
+        log.info("written %s: %s", path, report)
         self.written = path
         self._config.last_export_format = "jef" if self.jef.isChecked() else "dst"
         self._config.export_trims = self.trims.isChecked()
@@ -311,14 +315,13 @@ def learn_hoop_code(hoop_id: str, config: Config, parent: QWidget) -> bool:
     try:
         code = read_design(path).info.hoop_code
     except (OSError, FormatError) as error:
-        QMessageBox.warning(parent, APP_NAME, error_text(error))
+        show_warning(parent, error_text(error))
         return False
     if code is None:
         return False
     if code == JEF_PLACEHOLDER:
-        QMessageBox.warning(
+        show_warning(
             parent,
-            APP_NAME,
             tr("This file only contains the placeholder {code}. Choose another file.", code=code),
         )
         return False

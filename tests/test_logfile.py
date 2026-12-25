@@ -1,0 +1,218 @@
+"""The log: content, limits, faults and the window that shows it."""
+
+import faulthandler
+import logging
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QtMsgType
+from PySide6.QtGui import QDesktopServices, QGuiApplication
+
+from vibe_embroidery.core import logfile
+from vibe_embroidery.core.config import Config
+from vibe_embroidery.core.logfile import current_log, log_dir, log_files, start_logging
+from vibe_embroidery.ui import app, log_dialog
+from vibe_embroidery.ui.log_dialog import LogDialog
+
+
+@pytest.fixture
+def own_logging(monkeypatch):
+    """Restore everything that start_logging() changes for the whole process."""
+    # pytest reports crashes itself, a test of its own covers them.
+    monkeypatch.setattr(faulthandler, "enable", lambda *_: None)
+    monkeypatch.setattr(faulthandler, "disable", lambda: None)
+    monkeypatch.setattr(sys, "excepthook", sys.excepthook)
+    monkeypatch.setattr(threading, "excepthook", threading.excepthook)
+    root, own = logging.getLogger(), logging.getLogger("vibe_embroidery")
+    handlers, levels = list(root.handlers), (root.level, own.level)
+    yield
+    for handler in [h for h in root.handlers if h not in handlers]:
+        root.removeHandler(handler)
+        handler.close()
+    root.setLevel(levels[0])
+    own.setLevel(levels[1])
+    logging.captureWarnings(False)
+
+
+def run(code, folder):
+    """Run code in a process of its own. Returns its status and the text of its log."""
+    environment = {
+        **os.environ, "VIBE_EMBROIDERY_CONFIG_DIR": str(folder), "QT_QPA_PLATFORM": "offscreen"
+    }  # fmt: skip
+    result = subprocess.run(
+        [sys.executable, "-c", code], env=environment, capture_output=True, timeout=100, check=False
+    )
+    (file,) = (folder / "logs").glob("*.log")
+    return result.returncode, file.read_text(encoding="utf-8")
+
+
+# File -------------------------------------------------------------------------
+
+
+def test_log_lies_next_to_the_settings(own_logging):
+    path = start_logging()
+    assert path.parent == Config.path().parent / "logs"
+    logging.getLogger("vibe_embroidery.test").debug("a detail, Gr\u00fc\u00dfe")
+    logging.getLogger("other_library").info("chatter")
+    text = path.read_text(encoding="utf-8")
+    assert "DEBUG    vibe_embroidery.test: a detail, Gr\u00fc\u00dfe" in text
+    assert "chatter" not in text
+    assert current_log() == path
+
+
+def test_unexpected_errors_are_recorded(own_logging):
+    path = start_logging()
+    try:
+        raise RuntimeError("in the main thread")
+    except RuntimeError:
+        sys.excepthook(*sys.exc_info())
+    thread = threading.Thread(target=lambda: int("no number"))
+    thread.start()
+    thread.join()
+    text = path.read_text(encoding="utf-8")
+    assert text.count("CRITICAL") == 2
+    assert "RuntimeError: in the main thread" in text
+    assert "ValueError: invalid literal" in text
+
+
+def test_crash_of_native_code_leaves_a_trace(tmp_path):
+    status, text = run(
+        "import faulthandler; from vibe_embroidery.core.logfile import start_logging; "
+        "start_logging(); faulthandler._sigsegv()",
+        tmp_path,
+    )
+    assert status != 0
+    assert "most recent call first" in text
+
+
+def test_only_the_last_starts_are_kept(own_logging):
+    log_dir().mkdir(parents=True)
+    for day in range(1, 16):
+        (log_dir() / f"2026-01-{day:02}_10-00-00_7.log").write_text("x")
+        (log_dir() / f"2026-01-{day:02}_10-00-00_7.log.1").write_text("x")
+    path = start_logging()
+    assert len(log_files()) == 10
+    assert log_files()[0] == path
+    assert log_files()[-1].name.startswith("2026-01-07")
+    assert len(list(log_dir().iterdir())) == 10 + 9
+
+
+def test_log_has_a_limited_size(own_logging, monkeypatch):
+    monkeypatch.setattr(logfile, "_MOST_BYTES", 5000)
+    path = start_logging()
+    for number in range(500):
+        logging.getLogger("vibe_embroidery").debug("entry %d", number)
+    sizes = [p.stat().st_size for p in log_dir().iterdir()]
+    assert len(sizes) == 2
+    assert max(sizes) <= 5000
+    assert "entry 499" in path.read_text(encoding="utf-8")
+
+
+def test_application_works_without_a_writable_folder(own_logging, monkeypatch, tmp_path):
+    (tmp_path / "file").write_text("no folder")
+    monkeypatch.setenv("VIBE_EMBROIDERY_CONFIG_DIR", str(tmp_path / "file"))
+    assert start_logging() is None
+    assert current_log() is None
+    assert log_files() == []
+
+
+# Application ------------------------------------------------------------------
+
+
+def test_start_and_end_are_recorded(tmp_path):
+    picture = tmp_path / "window.png"
+    status, text = run(
+        f"from vibe_embroidery.ui.app import main; main(['--self-test', {str(picture)!r}])",
+        tmp_path,
+    )
+    assert status == 0
+    assert picture.exists()
+    assert "INFO     vibe_embroidery.ui.app: Vibe Embroidery" in text
+    assert "GEOS" in text
+    assert "plan: " in text
+    assert "end, status 0" in text
+
+
+def test_messages_of_qt_are_recorded(caplog):
+    app._log_qt_message(QtMsgType.QtCriticalMsg, None, "100 % broken")
+    assert [(r.name, r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("qt", "ERROR", "100 % broken")
+    ]
+
+
+@pytest.mark.parametrize("original", [None, "/opt/lib"])
+def test_other_programs_do_not_get_the_bundled_libraries(monkeypatch, original):
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/usr/lib/vibe-embroidery/_internal")
+    monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", original or "")
+    if original is None:
+        monkeypatch.delenv("LD_LIBRARY_PATH_ORIG")
+    app._release_libraries()  # started from source: nothing to do
+    assert os.environ["LD_LIBRARY_PATH"].endswith("_internal")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    app._release_libraries()
+    assert os.environ.get("LD_LIBRARY_PATH") == original
+
+
+def test_commands_and_messages_are_recorded(window, dialogs, caplog, tmp_path):
+    caplog.set_level(logging.DEBUG, "vibe_embroidery")
+    window.actions_by_name["fit_hoop"].trigger()
+    window.actions_by_name["grid"].trigger()
+    (tmp_path / "broken.jef").write_bytes(b"nonsense")
+    window.open_file(tmp_path / "broken.jef")
+    assert "command fit_hoop" in caplog.text
+    assert "command grid: False" in caplog.text
+    # The message is there as the user sees it, and with its cause.
+    assert "message: The file broken.jef cannot be opened." in caplog.text
+    assert "FormatError: not a JEF file" in caplog.text
+
+
+# Window -----------------------------------------------------------------------
+
+
+@pytest.fixture
+def old_logs():
+    log_dir().mkdir(parents=True)
+    for name, text in (("2026-12-24_18-02-44_1", "older"), ("2026-12-25_09-00-00_2", "latest")):
+        (log_dir() / f"{name}.log").write_text(f"{text} start\nGr\u00fc\u00dfe\n", encoding="utf-8")
+
+
+def test_log_window(qtbot, dialogs, old_logs, monkeypatch):
+    dialog = LogDialog()
+    qtbot.addWidget(dialog)
+    assert dialog.text.toPlainText() == "latest start\nGr\u00fc\u00dfe\n"
+    dialog.choice.setCurrentIndex(1)
+    dialog.choice.activated.emit(1)
+    assert "18:02:44" in dialog.choice.currentText()
+    dialog.copy_button.click()
+    assert QGuiApplication.clipboard().text() == "older start\nGr\u00fc\u00dfe\n"
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toLocalFile()))
+    dialog._open_folder()
+    assert [Path(p) for p in opened] == [log_dir()]
+
+
+def test_log_window_shows_the_end_of_a_long_log(qtbot, dialogs, old_logs, monkeypatch):
+    monkeypatch.setattr(log_dialog, "_MOST", 10)
+    dialog = LogDialog()
+    qtbot.addWidget(dialog)
+    assert dialog.text.toPlainText() == "[...]\nGr\u00fc\u00dfe\n"
+
+
+def test_log_window_without_a_log(qtbot, dialogs):
+    dialog = LogDialog()
+    qtbot.addWidget(dialog)
+    assert dialog.text.toPlainText() == "There is no log."
+    assert not dialog.copy_button.isEnabled()
+
+
+def test_log_is_in_the_help_menu(window, dialogs, monkeypatch):
+    shown = []
+    monkeypatch.setattr(LogDialog, "exec", lambda self: shown.append(self.windowTitle()))
+    action = window.actions_by_name["log"]
+    assert action in window.help_menu.actions()
+    action.trigger()
+    assert shown == ["Log"]

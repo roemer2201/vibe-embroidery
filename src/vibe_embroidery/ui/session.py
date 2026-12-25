@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
@@ -15,6 +16,8 @@ from vibe_embroidery.core.stitchplan import StitchPlan
 from vibe_embroidery.digitize.planner import Planner
 from vibe_embroidery.ui.renderer import Scene, prepare
 from vibe_embroidery.ui.worker import Worker
+
+log = logging.getLogger(__name__)
 
 _MAX_HISTORY = 200
 _MERGE_SECONDS = 1.5
@@ -132,6 +135,7 @@ class Session(QObject):
             del self._history[: max(0, len(self._history) - _MAX_HISTORY)]
         self._position = len(self._history) - 1
         self._merge = (merge, now)
+        log.debug("change %r: %d parts, %d selected", label, len(document.elements), len(chosen))
         self._announce(planner)
 
     def edit(self, label: str, change: Callable[[Document], Document], merge: str = "") -> None:
@@ -168,6 +172,7 @@ class Session(QObject):
     def _step(self, direction: int) -> None:
         self._position += direction
         self._merge = ("", 0.0)
+        log.debug("history: state %d of %d", self._position + 1, len(self._history))
         self._announce()
 
     # Stitches --------------------------------------------------------------------
@@ -191,4 +196,6 @@ class Session(QObject):
         self.plan = result.plan
         self.scene = result.scene
         self.issues = result.issues
+        codes = [issue.code for issue in result.issues]
+        log.debug("plan: %d stitches, remarks %s", len(result.plan.flat), codes)
         self.plan_changed.emit()

@@ -269,6 +269,9 @@ Sie ersetzen keinen Probestick auf dem echten Stoff.
 - **Monogramm:** Dialog mit Live-Vorschau.
 - **Export:** Format, Fadenschnitt, Rahmencode, optional direkt in den richtigen Ordner auf dem USB-Stick.
 - Aufwendige Berechnungen laufen im Hintergrund, die Oberfläche bleibt bedienbar.
+- **Protokoll:** Je Programmstart eine Datei neben den Einstellungen, damit sich zwei offene Fenster nicht stören
+  und nach einem Absturz noch etwas da ist. Aufgezeichnet werden Versionen, Befehle, Dateien, Meldungen und alle
+  unerwarteten Fehler, auch die von Qt. Anzeige über das Menü **Hilfe**.
 
 ---
 

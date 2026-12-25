@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import sys
 from collections.abc import Iterable, Sequence
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
@@ -17,6 +19,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -25,9 +28,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from vibe_embroidery import APP_NAME
 from vibe_embroidery.core.threads import Thread, janome_chart
 from vibe_embroidery.ui.i18n import tr
 from vibe_embroidery.ui.icons import icon, swatch
+
+log = logging.getLogger(__name__)
 
 
 def thread_label(thread: Thread) -> str:
@@ -293,6 +299,12 @@ def push_button(text: str, symbol: str = "") -> QPushButton:
         button.setIcon(icon(symbol))
     button.setAutoDefault(False)
     return button
+
+
+def show_warning(parent: QWidget, text: str) -> None:
+    """Tell the user about a problem and note it in the log, with its cause if there is one."""
+    log.warning("message: %s", " ".join(text.split()), exc_info=sys.exc_info()[0] is not None)
+    QMessageBox.warning(parent, APP_NAME, text)
 
 
 def fit_height(dialog: QDialog, width: int) -> None:

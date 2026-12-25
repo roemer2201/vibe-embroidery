@@ -258,5 +258,11 @@ verwenden, Verzugsausgleich erhöhen.
 
 **Unterfaden ist oben sichtbar.** Das liegt an der Fadenspannung der Maschine, nicht an der Datei.
 
-**Wo liegen die Einstellungen?** Unter Linux in `~/.config/vibe-embroidery`, unter Windows in
-`%APPDATA%\vibe-embroidery`.
+**Etwas funktioniert nicht, wie finde ich die Ursache?** **Hilfe > Protokoll anzeigen** zeigt, was die Anwendung
+getan hat und welche Fehler aufgetreten sind. Jeder Programmstart schreibt eine eigene Datei, die letzten zehn bleiben
+erhalten. So lässt sich auch nach einem Absturz nachsehen, was vorher geschah. Das Protokoll bleibt auf deinem
+Computer. Es enthält Namen und Ordner deiner Dateien, aber nicht die Texte von Monogrammen. Die Befehlszeile schreibt
+kein Protokoll, ihre Meldungen erscheinen im Terminal.
+
+**Wo liegen Einstellungen und Protokolle?** Unter Linux in `~/.config/vibe-embroidery`, unter Windows in
+`%APPDATA%\vibe-embroidery`. Die Protokolle stehen dort im Unterordner `logs`.

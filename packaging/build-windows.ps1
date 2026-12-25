@@ -13,7 +13,7 @@
       1. Resolve the settings and check that uv is present.
       2. Create a Python environment with exactly the versions in uv.lock.
       3. Create the icon, collect the license texts, run PyInstaller.
-      4. Try the bundle: create files and open the window.
+      4. Try the bundle: create files, open the window, look for its log.
       5. Pack the bundle as zip archive.
 
 .PARAMETER OutputDirectory
@@ -34,7 +34,7 @@
     .\packaging\build-windows.ps1 -OutputDirectory D:\Packages -Verbose
 
 .NOTES
-    Version: 1.0.0  (2026-12-24)
+    Version: 1.1.0  (2026-12-25)
 
     Precedence for every parameter: command line > environment variable >
     built-in default.
@@ -141,6 +141,11 @@ function Test-Bundle {
         -ArgumentList @('--self-test', "`"$picture`"")
     if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $picture)) {
         throw "The graphical program did not open its window (status $($process.ExitCode))"
+    }
+    # The program has no console, so the log is the only place for its messages.
+    $log = Join-Path $place 'config\logs\*.log'
+    if (-not (Select-String -Path $log -Pattern 'end, status 0' -Quiet)) {
+        throw 'The graphical program did not write its log'
     }
     Remove-Item Env:\VIBE_EMBROIDERY_CONFIG_DIR
 }

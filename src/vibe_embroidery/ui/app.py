@@ -4,23 +4,38 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
+import platform
 import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
+import numpy as np
+import scipy
+import shapely
+from PySide6.QtCore import QMessageLogContext, QTimer, QtMsgType, qInstallMessageHandler, qVersion
 from PySide6.QtWidgets import QApplication
 
 from vibe_embroidery import APP_ID, APP_NAME, __version__
 from vibe_embroidery.core.config import Config
+from vibe_embroidery.core.logfile import start_logging
 from vibe_embroidery.lettering.monogram import build_monogram
 from vibe_embroidery.ui import i18n, theme
 from vibe_embroidery.ui.icons import app_icon
 from vibe_embroidery.ui.main_window import MainWindow
 from vibe_embroidery.ui.monogram_dialog import default_spec
 
+log = logging.getLogger(__name__)
+
 _SELF_TEST_SECONDS = 60
+_QT_LEVELS = {
+    QtMsgType.QtDebugMsg: logging.DEBUG,
+    QtMsgType.QtInfoMsg: logging.INFO,
+    QtMsgType.QtWarningMsg: logging.WARNING,
+    QtMsgType.QtCriticalMsg: logging.ERROR,
+    QtMsgType.QtFatalMsg: logging.CRITICAL,
+}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -57,9 +72,44 @@ def _self_test(application: QApplication, window: MainWindow, target: Path) -> N
     timer.start()
 
 
+def _log_qt_message(kind: QtMsgType, context: QMessageLogContext, text: str) -> None:
+    logging.getLogger("qt").log(_QT_LEVELS.get(kind, logging.WARNING), "%s", text)
+
+
+def _log_surroundings(application: QApplication, config: Config) -> None:
+    """Everything that is needed to repeat a fault on another computer."""
+    log.info("%s %s on %s", APP_NAME, __version__, platform.platform())
+    log.debug(
+        "Python %s, Qt %s, NumPy %s, SciPy %s, Shapely %s with GEOS %s, bundled: %s",
+        platform.python_version(), qVersion(), np.__version__, scipy.__version__,
+        shapely.__version__, shapely.geos_version_string, hasattr(sys, "frozen"),
+    )  # fmt: skip
+    screens = [(*s.size().toTuple(), s.devicePixelRatio()) for s in application.screens()]
+    log.debug("display %s, screens %s", application.platformName(), screens)
+    log.debug(
+        "language %s, theme %s, hoop %s, fabric %s, hoop codes %s",
+        i18n.language(), config.theme, config.hoop_id, config.fabric_id, config.hoop_codes,
+    )  # fmt: skip
+
+
+def _release_libraries() -> None:
+    """Undo the library path of the bundled application on Linux.
+
+    It has done its duty when the program runs. Programs that are started from here, for
+    example the file manager, must not load the libraries of the bundle.
+    """
+    if hasattr(sys, "frozen"):
+        original = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+        os.environ.pop("LD_LIBRARY_PATH", None)
+        if original is not None:
+            os.environ["LD_LIBRARY_PATH"] = original
+
+
 def main(arguments: Sequence[str] | None = None) -> int:
     options = _parser().parse_args(arguments)
-    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    start_logging()
+    _release_libraries()
+    qInstallMessageHandler(_log_qt_message)
     application = QApplication([sys.argv[0]])
     application.setApplicationName(APP_NAME)
     application.setApplicationVersion(__version__)
@@ -67,6 +117,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     application.setWindowIcon(app_icon())
     config = Config.load()
     i18n.install(application, options.language or config.language)
+    _log_surroundings(application, config)
     theme.apply_theme(application, config.theme)
     window = MainWindow(config)
     window.show()
@@ -75,4 +126,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     elif options.file is not None:
         # The window appears first, so that messages have something to belong to.
         QTimer.singleShot(0, lambda: window.open_file(options.file))
-    return application.exec()
+    status = application.exec()
+    log.info("end, status %d", status)
+    qInstallMessageHandler(None)
+    return status

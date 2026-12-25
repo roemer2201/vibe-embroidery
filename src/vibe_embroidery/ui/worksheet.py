@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from html import escape
 from pathlib import Path
 
@@ -28,7 +29,9 @@ from vibe_embroidery.ui import names
 from vibe_embroidery.ui.i18n import integer, number, tr
 from vibe_embroidery.ui.info import duration
 from vibe_embroidery.ui.renderer import render_image
-from vibe_embroidery.ui.widgets import push_button, thread_label
+from vibe_embroidery.ui.widgets import push_button, show_warning, thread_label
+
+log = logging.getLogger(__name__)
 
 _PICTURE = "design.png"
 
@@ -166,6 +169,7 @@ def save_pdf(document: QTextDocument, path: str) -> None:
     if not data.startswith(b"%PDF-") or not data[-32:].rstrip().endswith(b"%%EOF"):
         raise OSError(tr("The PDF for {path} is incomplete.", path=path))
     write_atomically(path, data)
+    log.info("written %s", path)
 
 
 def applique_pieces(document: Document) -> list[ShapeElement]:
@@ -226,9 +230,7 @@ class WorksheetDialog(QDialog):
             try:
                 save_pdf(self.sheet, path if path.lower().endswith(".pdf") else path + ".pdf")
             except OSError as error:
-                QMessageBox.warning(
-                    self, APP_NAME, tr("The file could not be saved.") + f"\n\n{error}"
-                )
+                show_warning(self, tr("The file could not be saved.") + f"\n\n{error}")
 
     def _save_template(self) -> None:
         save_template(self._document, self._file_name("-template.svg"), self)
@@ -258,4 +260,4 @@ def save_template(document: Document, proposal: str, parent: QWidget) -> None:
     try:
         write_cutting_template(applique_pieces(document), target, answer == button.Yes)
     except OSError as error:
-        QMessageBox.warning(parent, APP_NAME, tr("The file could not be saved.") + f"\n\n{error}")
+        show_warning(parent, tr("The file could not be saved.") + f"\n\n{error}")

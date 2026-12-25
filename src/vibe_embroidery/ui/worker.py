@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -16,6 +17,8 @@ from vibe_embroidery.ui.i18n import error_text
 log = logging.getLogger(__name__)
 
 Job = Callable[[Callable[[], bool]], Any]
+
+_LONG = 0.3  # seconds, shorter jobs would only fill the log
 
 
 class Worker(QObject):
@@ -32,6 +35,7 @@ class Worker(QObject):
 
     def __init__(self, name: str, parent: QObject | None = None) -> None:
         super().__init__(parent)
+        self._name = name
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix=name)
         self._token = 0
         self._busy = False
@@ -68,15 +72,19 @@ class Worker(QObject):
             return
         result: object = None
         error: Exception | None = None
+        started = time.perf_counter()
         try:
             result = job(obsolete)
         except Cancelled:
             return
         except AppError as problem:  # wrong input, not a fault of the program
+            log.info("%s refused: %s", self._name, problem)
             error = problem
         except Exception as problem:
-            log.exception("background job failed")
+            log.exception("%s failed", self._name)
             error = problem
+        if (seconds := time.perf_counter() - started) > _LONG:
+            log.debug("%s took %.1f s", self._name, seconds)
         if not obsolete():
             self._done.emit(token, result, error)
 

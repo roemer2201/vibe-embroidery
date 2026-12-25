@@ -74,6 +74,7 @@ _PATHS: dict[str, str] = {
     "flip_v": '<path d="M3 12h18" stroke-dasharray="2.5 2"/><path d="M7 9h10V3zM7 15h10v6z"/>',
     "centre": '<circle cx="12" cy="12" r="3"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
     "edit": '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M13.5 6.5l4 4"/>',
+    "log": '<path d="M4 3h16v18H4z"/><path d="M7.5 8h3M7.5 12h3M7.5 16h3M13 8h4M13 12h4M13 16h4"/>',
     "worksheet": (
         '<rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M9 2.5h6v3H9z"/><path '
         'd="M8.5 10h7M8.5 13.5h7M8.5 17h4"/>'

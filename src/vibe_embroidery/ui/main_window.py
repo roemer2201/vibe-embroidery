@@ -54,6 +54,7 @@ from vibe_embroidery.ui.i18n import error_text, number, tr
 from vibe_embroidery.ui.icons import icon
 from vibe_embroidery.ui.image_dialog import ImageDialog
 from vibe_embroidery.ui.info import InfoPanel, summary
+from vibe_embroidery.ui.log_dialog import LogDialog
 from vibe_embroidery.ui.monogram_dialog import MonogramDialog, current_spec, default_spec
 from vibe_embroidery.ui.objects import ObjectPanel
 from vibe_embroidery.ui.properties import PropertiesPanel
@@ -62,7 +63,7 @@ from vibe_embroidery.ui.session import Session
 from vibe_embroidery.ui.settings_dialog import SettingsDialog
 from vibe_embroidery.ui.simulation import SimulationBar
 from vibe_embroidery.ui.theme import apply_theme
-from vibe_embroidery.ui.widgets import heading, hint
+from vibe_embroidery.ui.widgets import heading, hint, show_warning
 from vibe_embroidery.ui.worksheet import WorksheetDialog, applique_pieces, save_template
 
 log = logging.getLogger(__name__)
@@ -116,9 +117,13 @@ class MainWindow(QMainWindow):
         plain = text.replace("&", "").rstrip(".")
         key = action.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
         action.setToolTip((tip or plain) + (f" ({key})" if key else ""))
-        action.triggered.connect(lambda _=False: handler())
+        action.triggered.connect(lambda _=False: self._run(name, handler))
         self.actions_by_name[name] = action
         return action
+
+    def _run(self, name: str, handler: Callable[[], object]) -> None:
+        log.debug("command %s", name)
+        handler()
 
     def _toggle(
         self, name: str, text: str, checked: bool, handler: Callable[[bool], object], symbol: str
@@ -128,6 +133,7 @@ class MainWindow(QMainWindow):
         action.setCheckable(True)
         self._symbols[name] = symbol
         action.setChecked(checked)
+        action.toggled.connect(lambda value: log.debug("command %s: %s", name, value))
         action.toggled.connect(handler)
         self.actions_by_name[name] = action
         return action
@@ -206,6 +212,10 @@ class MainWindow(QMainWindow):
         self._toggle("grid", tr("&Grid, 10 mm"), True, self.canvas.set_grid, "grid")
         self._action("play", tr("Play the &simulation"), self.simulation.toggle, "F5", "play")
         self._action("help", tr("&Keyboard and mouse..."), self.show_help, "F1", "help")
+        self._action(
+            "log", tr("Show the &log..."), self.show_log, None, "log",
+            tr("What the application did and which errors occurred"),
+        )  # fmt: skip
         self._action("about", tr("&About..."), self.about, None, "info")
 
     def _make_layout(self) -> None:
@@ -292,8 +302,8 @@ class MainWindow(QMainWindow):
 
         self.extras_menu = bar.addMenu(tr("E&xtras"))
         self.extras_menu.addAction(act["settings"])
-        help_menu = bar.addMenu(tr("&Help"))
-        help_menu.addActions([act["help"], act["about"]])
+        self.help_menu = bar.addMenu(tr("&Help"))
+        self.help_menu.addActions([act["help"], act["log"], act["about"]])
 
         self.canvas.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.canvas.customContextMenuRequested.connect(self._context_menu)
@@ -438,7 +448,7 @@ class MainWindow(QMainWindow):
         self.canvas.set_options(replace(self.canvas.options, show_points=value))
 
     def show_error(self, text: str, details: str = "") -> None:
-        QMessageBox.warning(self, APP_NAME, f"{text}\n\n{details}" if details else text)
+        show_warning(self, f"{text}\n\n{details}" if details else text)
 
     def _cannot_open(self, path: Path, error: Exception) -> None:
         self.show_error(tr("The file {name} cannot be opened.", name=path.name), error_text(error))
@@ -528,14 +538,16 @@ class MainWindow(QMainWindow):
         except (OSError, FormatError, ProjectError) as error:
             self._cannot_open(path, error)
             return False
+        log.info("opened %s: %d parts", path, len(self.session.document.elements))
         self.canvas.fit_hoop()
         self.remember(path)
         return True
 
     def _read(self, path: Path) -> Document:
         """An embroidery file as a document in a hoop that is large enough."""
-        plan = read_design(path).plan
-        document = document_from_plan(plan, path.stem)
+        design = read_design(path)
+        log.debug("%s: %s", path.name, design.info)
+        document = document_from_plan(design.plan, path.stem)
         document = replace(document, hoop_id=self.config.hoop_id, fabric_id=self.config.fabric_id)
         return with_fitting_hoop(document)
 
@@ -682,6 +694,7 @@ class MainWindow(QMainWindow):
         except OSError as error:
             self.show_error(tr("The project could not be saved."), error_text(error))
             return False
+        log.info("saved %s", path)
         self.session.mark_saved(path)
         self.remember(path)
         self.statusBar().showMessage(tr("Saved: {name}", name=path.name), 4000)
@@ -707,6 +720,8 @@ class MainWindow(QMainWindow):
         image = render_image(self.session.plan, document, 12.0, background=document.background)
         if not image.save(target):
             self.show_error(tr("The file could not be saved."), target)
+        else:
+            log.info("written %s", target)
 
     def show_worksheet(self) -> None:
         session = self.session
@@ -836,6 +851,11 @@ class MainWindow(QMainWindow):
             self, tr("Keyboard and mouse"), f'<table cellpadding="4">{table}</table>'
         )
 
+    def show_log(self) -> None:
+        dialog = LogDialog(self)
+        dialog.exec()
+        dialog.deleteLater()
+
     def about(self) -> None:
         text = tr(
             "Shows and creates embroidery files for DST and JEF machines, "
@@ -867,6 +887,7 @@ class MainWindow(QMainWindow):
         }
         self._save_config()
         self.stop()
+        log.info("window closed")
         event.accept()
 
     def stop(self) -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sys
 from dataclasses import asdict, dataclass, field
@@ -12,6 +13,8 @@ from vibe_embroidery import APP_ID
 from vibe_embroidery.core.fabrics import DEFAULT_FABRIC_ID
 from vibe_embroidery.core.files import write_atomically
 from vibe_embroidery.core.hoops import DEFAULT_HOOP_ID, JEF_PLACEHOLDER
+
+log = logging.getLogger(__name__)
 
 _ENVIRONMENT_VARIABLE = "VIBE_EMBROIDERY_CONFIG_DIR"
 _MAX_RECENT = 10
@@ -55,7 +58,10 @@ class Config:
         config = Config()
         try:
             data = json.loads(Config.path().read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except FileNotFoundError:
+            return config  # first start
+        except (OSError, ValueError) as error:
+            log.warning("cannot read the settings: %s", error)
             return config
         if not isinstance(data, dict):
             return config

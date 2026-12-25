@@ -16,7 +16,8 @@
 #   2. Determine the version and check that all needed tools are present.
 #   3. Create a Python environment with exactly the versions in uv.lock.
 #   4. Collect the license texts and let PyInstaller create the bundle.
-#   5. Try the bundle: create files and open the window without a screen.
+#   5. Try the bundle: create files, open the window without a screen, look for
+#      its log.
 #   6. Pack the bundle as tar archive and as deb, check the deb with lintian.
 #   7. If requested: install, try and remove the deb in a clean container of
 #      every target system.
@@ -27,7 +28,7 @@
 #                    [-o|--output DIR] [--reuse-bundle] [--no-lint]
 #                    [--test|--no-test] [-e|--engine ENGINE]
 #
-# Version: 1.0.0  (2026-12-24)
+# Version: 1.1.0  (2026-12-25)
 #
 # Configuration file: unlike the organisation based lookup of the general
 # script conventions, the configuration lives in the project
@@ -301,6 +302,8 @@ try_bundle() {
     run "${BUNDLE}/${PKG_NAME}-cli" check "${place}/a.jef"
     QT_QPA_PLATFORM=offscreen run "${BUNDLE}/${PKG_NAME}" --self-test "${place}/window.png"
     [ -s "${place}/window.png" ] || die "the graphical program did not open its window"
+    grep -q "end, status 0" "${place}"/config/logs/*.log ||
+        die "the graphical program did not write its log"
     unset VIBE_EMBROIDERY_CONFIG_DIR
 }
 
