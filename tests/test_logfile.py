@@ -14,9 +14,13 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication
 
 from vibe_embroidery.core import logfile
 from vibe_embroidery.core.config import Config
+from vibe_embroidery.core.document import Document
 from vibe_embroidery.core.logfile import current_log, log_dir, log_files, start_logging
+from vibe_embroidery.lettering.fonts import bundled_fonts
+from vibe_embroidery.lettering.monogram import MonogramSpec
 from vibe_embroidery.ui import app, log_dialog
 from vibe_embroidery.ui.log_dialog import LogDialog
+from vibe_embroidery.ui.monogram_dialog import MonogramDialog
 
 
 @pytest.fixture
@@ -168,6 +172,18 @@ def test_commands_and_messages_are_recorded(window, dialogs, caplog, tmp_path):
     # The message is there as the user sees it, and with its cause.
     assert "message: The file broken.jef cannot be opened." in caplog.text
     assert "FormatError: not a JEF file" in caplog.text
+
+
+def test_texts_of_monograms_are_not_recorded(qtbot, dialogs, caplog):
+    caplog.set_level(logging.DEBUG, "vibe_embroidery")
+    spec = MonogramSpec("Q\u4e2dZ", font=bundled_fonts()[0].key)
+    dialog = MonogramDialog(spec, Document(), True)
+    qtbot.addWidget(dialog)
+    qtbot.waitUntil(lambda: bool(dialog.preview.error), timeout=10000)
+    assert "\u4e2d" in dialog.preview.error
+    assert "preview refused: the font has no characters for" in caplog.text
+    assert "\u4e2d" not in caplog.text
+    dialog.reject()
 
 
 # Window -----------------------------------------------------------------------

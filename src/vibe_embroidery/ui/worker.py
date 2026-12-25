@@ -78,7 +78,8 @@ class Worker(QObject):
         except Cancelled:
             return
         except AppError as problem:  # wrong input, not a fault of the program
-            log.info("%s refused: %s", self._name, problem)
+            # The values may contain what the user typed, for example in a monogram.
+            log.info("%s refused: %s", self._name, problem.template)
             error = problem
         except Exception as problem:
             log.exception("%s failed", self._name)
