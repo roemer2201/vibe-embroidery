@@ -1,0 +1,32 @@
+.TH VIBE-EMBROIDERY 1 "2026-12-24" "Vibe Embroidery 0.1.0"
+.SH NAME
+vibe-embroidery \- create embroidery files from pictures and monograms
+.SH SYNOPSIS
+.B vibe-embroidery
+.RB [ \-\-language
+.IR LANGUAGE ]
+.RI [ FILE ]
+.SH DESCRIPTION
+Starts the graphical application.
+.I FILE
+is opened if given: a project (.vemb), an embroidery file (.jef, .dst) or a
+picture (.png, .jpg, .svg and others).
+.SH OPTIONS
+.TP
+.BR \-\-language " en|de"
+Use this language instead of the language of the system.
+.TP
+.BI \-\-self\-test " PNG"
+Create a monogram, save a picture of the window and quit. Used to test packages.
+.TP
+.B \-\-version
+Show the version and quit.
+.SH FILES
+.TP
+.I ~/.config/vibe-embroidery/settings.json
+Settings of the user.
+.TP
+.I ~/.config/vibe-embroidery/logs
+Logs of the last ten starts, also shown by the menu Help.
+.SH SEE ALSO
+.BR vibe-embroidery-cli (1)

@@ -1,0 +1,25 @@
+.claude/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build output
+build/
+dist/
+*.deb
+
+# Editors
+.idea/
+.vscode/
+*.swp
+
+packaging/out/

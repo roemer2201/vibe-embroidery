@@ -1,0 +1,13 @@
+# Ready-made libraries from the Python Package Index, because Ubuntu 24.04 has no
+# package for PySide6. Their makers edit the ELF headers after linking, so stripping
+# them again could damage them.
+vibe-embroidery: unstripped-binary-or-object [usr/lib/vibe-embroidery/_internal/*]
+# These libraries contain further ones in turn.
+vibe-embroidery: embedded-library * [usr/lib/vibe-embroidery/_internal/*]
+vibe-embroidery: shared-library-lacks-prerequisites [usr/lib/vibe-embroidery/_internal/*]
+# Set by the makers of the shapely package; the directory does not normally exist.
+vibe-embroidery: custom-library-search-path RUNPATH /usr/local/lib64 [usr/lib/vibe-embroidery/_internal/shapely/*]
+# The start programs are ready-made parts of PyInstaller.
+vibe-embroidery: hardening-no-pie [usr/lib/vibe-embroidery/vibe-embroidery*]
+# The fonts are part of the designs: a project must look the same on every computer.
+vibe-embroidery: duplicate-font-file * [usr/lib/vibe-embroidery/_internal/vibe_embroidery/lettering/*]
