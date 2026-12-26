@@ -8,9 +8,12 @@ import numpy as np
 import pystitch
 import pytest
 
+from vibe_embroidery.core.document import document_from_plan
+from vibe_embroidery.core.elements import rotation
 from vibe_embroidery.core.hoops import get_hoop
 from vibe_embroidery.core.stitchplan import Lead, PlanStep, StitchPlan, StitchRun
 from vibe_embroidery.core.threads import janome_chart
+from vibe_embroidery.digitize.planner import Planner
 from vibe_embroidery.formats import (
     FORMATS,
     FormatError,
@@ -36,6 +39,23 @@ def test_round_trip_keeps_every_stitch(sample_plan, file_format, trims, centre):
     offset = np.array(sample_plan.bounds.centre) if centre else np.zeros(2)
     assert np.abs(again.flat.xy - (sample_plan.flat.xy - offset)).max() <= 0.11
     assert len(again.colour_blocks) == 3
+
+
+@pytest.mark.parametrize("file_format", FORMATS, ids=lambda f: f.id)
+@pytest.mark.parametrize("centre", [True, False])
+@pytest.mark.parametrize("quarters", [1, 2, 3])
+def test_quarter_turns_keep_the_distances_of_all_stitches(rng, file_format, centre, quarters):
+    # The middle of this design is at (17.5, 10) units. After one or three quarter turns,
+    # every single stitch lies exactly between two units.
+    points = np.vstack([[[0, 0], [35, 20]], rng.integers((0, 0), (36, 21), (300, 2))]) / 10
+    plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
+    document = document_from_plan(plan, "")
+    ids = [e.id for e in document.elements]
+    turn = rotation(90 * quarters, document.bounds_of(ids).centre)
+    turned = Planner().plan(document.transform(ids, turn))
+    data, _ = encode_design(turned, file_format, WriteOptions(centre=centre))
+    found = np.diff(file_format.decode(data, "").plan.flat.xy, axis=0)
+    np.testing.assert_allclose(found, np.diff(points, axis=0) @ turn[:, :2].T, atol=1e-9)
 
 
 def test_jef_keeps_thread_colours(sample_plan):
@@ -221,6 +241,15 @@ def test_jef_extents_of_an_off_centre_design(sample_plan):
     b = sample_plan.bounds
     expected = [round(v * 10) for v in (-b.min_x, -b.min_y, b.max_x, b.max_y)]
     assert [left, top, right, bottom] == expected
+
+
+def test_jef_extents_belong_to_the_stitches_between_two_units():
+    points = np.array([[-1.35, -0.75], [2.25, 1.65]])
+    plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
+    data, _ = encode_design(plan, JEF, WriteOptions(centre=False))
+    left, top, right, bottom = struct.unpack_from("<4i", data, 36)
+    stitches = JEF.decode(data).plan.flat.xy * 10
+    np.testing.assert_allclose(stitches, [[-left, -top], [right, bottom]], atol=1e-9)
 
 
 def test_off_centre_hoop_accounts_for_position():

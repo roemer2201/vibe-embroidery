@@ -29,12 +29,13 @@ import io
 import struct
 from datetime import datetime
 
+import numpy as np
 import pystitch
 from pystitch import EmbPattern
 from pystitch.JefReader import read_jef_stitches
 
 from vibe_embroidery.core.hoops import JEF_PLACEHOLDER, HoopCodeChoice, choose_jef_code
-from vibe_embroidery.core.stitchplan import Bounds, StitchPlan
+from vibe_embroidery.core.stitchplan import StitchPlan
 from vibe_embroidery.core.threads import Thread, default_threads, janome_chart
 from vibe_embroidery.formats.base import (
     UNITS_PER_MM,
@@ -44,6 +45,7 @@ from vibe_embroidery.formats.base import (
     WriteOptions,
     pattern_to_plan,
     plan_to_pattern,
+    to_units,
 )
 
 _HEADER_SIZE = 0x74
@@ -148,10 +150,9 @@ def _write_extents(data: bytearray, plan: StitchPlan, options: WriteOptions) -> 
         half_height = round(round(plan.bounds.height * UNITS_PER_MM) / 2)
         sides = (half_width, half_height, half_width, half_height)
     else:
-        b: Bounds = plan.bounds
-        sides = tuple(  # type: ignore[assignment]
-            round(v * UNITS_PER_MM) for v in (-b.min_x, -b.min_y, b.max_x, b.max_y)
-        )
+        b = plan.bounds
+        low, high = to_units(np.array([[b.min_x, b.min_y], [b.max_x, b.max_y]])).tolist()
+        sides = (-low[0], -low[1], high[0], high[1])
     values: list[int] = list(sides)
     for width, height in ((110, 110), (50, 50), (140, 200), (140, 200)):
         half = (round(width * 5), round(height * 5))

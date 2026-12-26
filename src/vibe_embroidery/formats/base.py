@@ -89,6 +89,16 @@ def ascii_name(name: str, limit: int) -> str:
     return text[:limit].strip()
 
 
+def to_units(points: np.ndarray) -> np.ndarray:
+    """Positions in whole machine units.
+
+    After a quarter turn, all stitches of a design may lie exactly between two units. Then
+    all have to go the same way, otherwise the distances between them change. The tiny
+    summand makes up for decimal fractions that a computer cannot store exactly.
+    """
+    return np.floor(points * UNITS_PER_MM + 0.5 + 1e-6).astype(int)
+
+
 def plan_to_pattern(plan: StitchPlan, options: WriteOptions) -> EmbPattern:
     """Convert a plan to a pystitch pattern in machine units."""
     pattern = EmbPattern()
@@ -112,7 +122,7 @@ def plan_to_pattern(plan: StitchPlan, options: WriteOptions) -> EmbPattern:
             # thread change. Only a pause between runs of the same colour needs STOP.
             if step.run.stop:
                 pattern.add_command(STOP)
-        points = np.rint((step.run.points - offset) * UNITS_PER_MM).astype(int)
+        points = to_units(step.run.points - offset)
         if previous is not None and step.run.lead is not Lead.SEW:
             pattern.add_stitch_absolute(JUMP, int(points[0][0]), int(points[0][1]))
         for x, y in points.tolist():
@@ -187,9 +197,7 @@ def verify_written(plan: StitchPlan, reread: StitchPlan, options: WriteOptions) 
     offset = np.zeros(2)
     if options.centre:
         offset = np.round(np.array(plan.bounds.centre) * UNITS_PER_MM) / UNITS_PER_MM
-    wanted = np.rint((expected.xy - offset) * UNITS_PER_MM)
-    found = np.rint(actual.xy * UNITS_PER_MM)
-    if not np.array_equal(wanted, found):
+    if not np.array_equal(to_units(expected.xy - offset), to_units(actual.xy)):
         raise FormatError("verification failed: stitch positions differ after reading back")
     # DST encodes stops as colour changes. Both must occur at the intended stitch.
     if not np.array_equal(expected.block, actual.block):
