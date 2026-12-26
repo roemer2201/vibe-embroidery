@@ -47,8 +47,10 @@ class _LogFile(RotatingFileHandler):
         )
         try:
             if os.name == "posix":
-                # Another instance must not unlink our log while we are still writing.
-                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                # Another instance must not unlink our log while we are still writing. Some
+                # network file systems have no locks, there the log itself matters more.
+                with contextlib.suppress(OSError):
+                    fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
             faulthandler.enable(stream)
         except BaseException:
             stream.close()
@@ -151,7 +153,12 @@ def _remove_old_files() -> None:
         with contextlib.suppress(OSError):
             if os.name == "posix":
                 with old.open("rb") as stream:
-                    fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                    try:
+                        fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        continue  # another window still writes into it
+                    except OSError:
+                        pass  # no locks here, but the folder must not grow without end
                     old.unlink()
             else:
                 # Windows refuses to remove the open file.

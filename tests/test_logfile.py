@@ -1,5 +1,6 @@
 """The log: content, limits, faults and the window that shows it."""
 
+import errno
 import faulthandler
 import logging
 import os
@@ -146,6 +147,23 @@ def test_new_logs_are_private_even_with_a_shared_umask(own_logging, monkeypatch)
         os.umask(old)
     for file in (path.parent, path, path.with_suffix(".log.1")):
         assert file.stat().st_mode & 0o077 == 0
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows needs no locks")
+@pytest.mark.parametrize("code", [errno.ENOSYS, errno.ENOLCK])
+def test_file_systems_without_locks_get_a_log_as_well(own_logging, monkeypatch, code):
+    def flock(*_):  # as on Lustre with "noflock", or on NFS without a lock service
+        raise OSError(code, os.strerror(code))
+
+    monkeypatch.setattr(logfile.fcntl, "flock", flock)
+    monkeypatch.setattr(logfile, "_KEPT", 2)
+    log_dir().mkdir(parents=True)
+    for day in (1, 2, 3):
+        (log_dir() / f"2026-01-0{day}_10-00-00_7.log").write_text("x")
+    path = start_logging()
+    logging.getLogger("vibe_embroidery").info("still recorded")
+    assert "still recorded" in path.read_text(encoding="utf-8")
+    assert [p.name for p in log_files()] == [path.name, "2026-01-03_10-00-00_7.log"]
 
 
 def test_repeated_setup_does_not_duplicate_messages(own_logging):
