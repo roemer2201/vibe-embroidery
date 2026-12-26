@@ -17,6 +17,7 @@
   "invalid JEF hoop code: {code}": "ungültiger JEF-Rahmencode: {code}",
   "At its current position the design extends outside the hoop {hoop}.": "An seiner aktuellen Position ragt das Motiv über den Rahmen {hoop} hinaus.",
   "The JEF file uses the placeholder {code} for the hoop. The machine may not show the file.": "Die JEF-Datei enthält den Platzhalter {code} für den Rahmen. Die Maschine zeigt die Datei möglicherweise nicht an.",
+  "Depending on the source, hoop number {code} stands for {hoop} or for {other}. At its position the design is too wide for the {name}.": "Je nach Quelle steht die Rahmennummer {code} für {hoop} oder für {other}. An seiner Position ist das Motiv zu breit für den {name}.",
   "The file does not start in the middle of the design. If the machine puts the start into the middle of the hoop, the design extends outside the hoop {hoop}.": "Die Datei beginnt nicht in der Mitte des Motivs. Legt die Maschine den Startpunkt in die Mitte des Rahmens, ragt das Motiv über den Rahmen {hoop} hinaus.",
   "unsupported file type: {extension}": "nicht unterstützter Dateityp: {extension}",
   "the file contains no stitches": "die Datei enthält keine Stiche",

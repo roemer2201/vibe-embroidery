@@ -7,7 +7,7 @@ translate them and the command line can print them.
 from __future__ import annotations
 
 import enum
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -44,6 +44,8 @@ MESSAGES: dict[str, str] = {
     "position": "At its current position the design extends outside the hoop {hoop}.",
     "placeholder": "The JEF file uses the placeholder {code} for the hoop. "
     "The machine may not show the file.",
+    "two_hoops": "Depending on the source, hoop number {code} stands for {hoop} or for {other}. "
+    "At its position the design is too wide for the {name}.",
     "start": "The file does not start in the middle of the design. If the machine puts the "
     "start into the middle of the hoop, the design extends outside the hoop {hoop}.",
     "hoop_other": "It would fit into the hoop {other}.",
@@ -81,6 +83,10 @@ def check_plan(plan: StitchPlan, document: Document, *, centre: bool | None = Tr
     issues += _check_lengths(plan)
     issues += _check_density(plan)
     issues += _check_shapes(plan, document)
+    return most_severe_first(issues)
+
+
+def most_severe_first(issues: Iterable[Issue]) -> list[Issue]:
     order = list(Severity)
     return sorted(issues, key=lambda issue: order.index(issue.severity))
 

@@ -143,19 +143,33 @@ def test_wide_design_with_the_ambiguous_hoop_code_is_no_error(tmp_path, capsys):
     write_design(plan, tmp_path / "wide.jef")
     assert read_design(tmp_path / "wide.jef").info.hoop_code == 4
     assert main(["check", str(tmp_path / "wide.jef")]) == 0
-    assert "does not fit" not in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "does not fit" not in output
+    # The SQ20b of the MC 550E has the same number, but is too small.
+    assert "warning: Depending on the source, hoop number 4 stands for SQ20b (200 x 200" in output
+    assert "or for 230 x 200 mm. At its position the design is too wide for the SQ20b." in output
+    assert main(["check", str(tmp_path / "wide.jef"), "--hoop", "SQ20b"]) == 1
+    assert "Depending on the source" not in capsys.readouterr().out
+
+
+def test_no_remark_about_the_larger_size_if_the_design_fits(sample_plan, tmp_path, capsys):
+    write_design(sample_plan, tmp_path / "small.jef", WriteOptions(hoop_code=4))
+    assert main(["check", str(tmp_path / "small.jef")]) == 0
+    assert "Depending on the source" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
     ("left", "right", "status"),
     [(-70, 110, 0), (-115, 115, 0), (-114, 116, 1), (-116, 116, 1)],
 )
-def test_code_four_checks_the_field_at_the_saved_position(tmp_path, left, right, status):
+def test_code_four_checks_the_field_at_the_saved_position(tmp_path, capsys, left, right, status):
     points = np.array([[left, 0], [right, 0]])
     plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
     path = tmp_path / "field.jef"
     write_design(plan, path, WriteOptions(centre=False, hoop_code=4))
     assert main(["check", str(path)]) == status
+    remarks = [line.split(":")[0].strip() for line in capsys.readouterr().out.splitlines()[1:]]
+    assert remarks == sorted(remarks, key=["error", "warning", "info"].index)
     assert main(["check", str(path), "--hoop", "SQ20b"]) == 1
     assert main(["check", str(path), "--hoop", "MB_M1"]) == 0
 

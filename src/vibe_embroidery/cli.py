@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from vibe_embroidery import APP_NAME, __version__
-from vibe_embroidery.core.checks import Issue, Severity, check_plan
+from vibe_embroidery.core.checks import Issue, Severity, check_plan, most_severe_first
 from vibe_embroidery.core.config import Config
 from vibe_embroidery.core.document import Document, Group, document_from_plan
 from vibe_embroidery.core.elements import CoverStitch, Element, ShapeElement, new_id
@@ -254,15 +254,20 @@ def _check(options: argparse.Namespace) -> int:
         centre = {EXTENSION: True, ".dst": None}.get(path.suffix.lower(), False)
         document, plan, info = _load(path)
         code = info.hoop_code if info else None
+        remarks = []
         if options.hoop:
             document = replace(document, hoop_id=options.hoop)
         elif code is not None:
             field_width, _ = plan.bounds.required_field(centre=False)
-            hoop = hoop_for_jef_code(code, learned, field_width)
+            usual, hoop = (hoop_for_jef_code(code, learned, w) for w in (0, field_width))
             document = replace(document, hoop_id=hoop.id) if hoop else document
-        issues = check_plan(plan, document, centre=centre)
+            if usual and hoop and usual != hoop:
+                other = f"{hoop.width:g} x {hoop.height:g} mm"
+                values = {"code": code, "hoop": usual.label, "other": other, "name": usual.name}
+                remarks.append(Issue(Severity.WARNING, "two_hoops", values))
         if code == JEF_PLACEHOLDER:
-            issues.append(Issue(Severity.WARNING, "placeholder", {"code": code}))
+            remarks.append(Issue(Severity.WARNING, "placeholder", {"code": code}))
+        issues = most_severe_first(check_plan(plan, document, centre=centre) + remarks)
         print(f"{path}: {'no problems found' if not issues else f'{len(issues)} remarks'}")
         for issue in issues:
             print(f"  {issue.severity.value}: {issue.message}")
