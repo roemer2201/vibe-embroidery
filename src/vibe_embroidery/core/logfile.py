@@ -21,6 +21,7 @@ from io import TextIOWrapper
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from types import TracebackType
+from typing import Literal
 
 from vibe_embroidery.core.config import config_dir
 
@@ -40,14 +41,17 @@ log = logging.getLogger(__name__)
 class _LogFile(RotatingFileHandler):
     """A log file that also receives the last words of a crash in native code."""
 
+    # Never append to a different start, even on a shared file system.
+    _opening: Literal["x", "a"] = "x"
+
     def _open(self) -> TextIOWrapper:
         stream = open(  # noqa: SIM115 - FileHandler owns the stream until rollover or close.
             self.baseFilename,
-            "x",  # never append to a different start, even on a shared file system
+            self._opening,
             encoding=self.encoding,
             errors=self.errors,
             newline="\n",  # keep the byte count the same on Windows and Linux
-            opener=lambda path, flags: os.open(path, flags, 0o600),
+            opener=lambda path, flags: os.open(path, flags | getattr(os, "O_NOFOLLOW", 0), 0o600),
         )
         try:
             if os.name == "posix":
@@ -59,6 +63,7 @@ class _LogFile(RotatingFileHandler):
         except BaseException:
             stream.close()
             raise
+        self._opening = "a"  # from now on, the file is ours
         return stream
 
     def format(self, record: logging.LogRecord) -> str:
@@ -84,7 +89,12 @@ class _LogFile(RotatingFileHandler):
 
     def doRollover(self) -> None:
         faulthandler.disable()  # it must not write into a file that is closed
-        super().doRollover()
+        try:
+            super().doRollover()
+        except OSError:
+            # Windows does not rename a file that another program has open. The log goes on
+            # in the same file then, one that is too long is better than none.
+            self.stream = self._open()
 
     def close(self) -> None:
         faulthandler.disable()

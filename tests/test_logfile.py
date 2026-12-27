@@ -219,6 +219,29 @@ def test_log_has_a_limited_size(own_logging, monkeypatch):
     assert "entry 499" in path.read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("simulated", [False, True], ids=["system", "simulated"])
+def test_log_goes_on_while_another_program_reads_it(own_logging, monkeypatch, simulated):
+    monkeypatch.setattr(logfile, "_MOST_BYTES", 2000)
+    path = start_logging()
+    logger = logging.getLogger("vibe_embroidery")
+
+    def refuse(*_args, **_options):
+        raise PermissionError(errno.EACCES, "used by another process", str(path))
+
+    with path.open("rb"), monkeypatch.context() as system:
+        if simulated:  # Windows does this by itself
+            system.setattr(os, "rename", refuse)
+        for number in range(35):
+            logger.info("entry %d.", number)
+        if simulated or os.name == "nt":
+            assert list(log_dir().iterdir()) == [path]  # it was really refused
+    for number in range(35, 40):
+        logger.info("entry %d.", number)
+    text = "".join(p.read_text(encoding="utf-8") for p in log_dir().iterdir())
+    assert [n for n in range(40) if f"entry {n}." not in text] == []
+    assert path.stat().st_size <= 2000  # the limit holds again afterwards
+
+
 def test_log_limit_counts_bytes_and_handles_one_long_message(own_logging, monkeypatch):
     monkeypatch.setattr(logfile, "_MOST_BYTES", 512)
     path = start_logging()
