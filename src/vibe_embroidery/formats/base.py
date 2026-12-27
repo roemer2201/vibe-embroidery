@@ -24,11 +24,15 @@ from pystitch.EmbThread import EmbThread
 
 from vibe_embroidery.core.errors import AppError
 from vibe_embroidery.core.hoops import Hoop, HoopCodeChoice
-from vibe_embroidery.core.stitchplan import Lead, PlanStep, StitchPlan, StitchRun
+from vibe_embroidery.core.stitchplan import (
+    UNITS_PER_MM,
+    Lead,
+    PlanStep,
+    StitchPlan,
+    StitchRun,
+    to_units,
+)
 from vibe_embroidery.core.threads import Thread
-
-# Machine files count in steps of 0.1 mm.
-UNITS_PER_MM = 10.0
 
 
 class FormatError(AppError):
@@ -89,23 +93,10 @@ def ascii_name(name: str, limit: int) -> str:
     return text[:limit].strip()
 
 
-def to_units(points: np.ndarray) -> np.ndarray:
-    """Positions in whole machine units.
-
-    After a quarter turn, all stitches of a design may lie exactly between two units. Then
-    all have to go the same way, otherwise the distances between them change. The tiny
-    summand makes up for decimal fractions that a computer cannot store exactly.
-    """
-    return np.floor(points * UNITS_PER_MM + 0.5 + 1e-6).astype(int)
-
-
 def plan_to_pattern(plan: StitchPlan, options: WriteOptions) -> EmbPattern:
     """Convert a plan to a pystitch pattern in machine units."""
     pattern = EmbPattern()
-    offset = np.zeros(2)
-    if options.centre and len(plan):
-        # Shift by whole machine units: every stitch then keeps its exact shape.
-        offset = np.round(np.array(plan.bounds.centre) * UNITS_PER_MM) / UNITS_PER_MM
+    offset = plan.bounds.offset_in_units(options.centre)
     previous: Thread | None = None
     for step in plan:
         if previous is None:
@@ -122,7 +113,7 @@ def plan_to_pattern(plan: StitchPlan, options: WriteOptions) -> EmbPattern:
             # thread change. Only a pause between runs of the same colour needs STOP.
             if step.run.stop:
                 pattern.add_command(STOP)
-        points = to_units(step.run.points - offset)
+        points = to_units(step.run.points) - offset
         if previous is not None and step.run.lead is not Lead.SEW:
             pattern.add_stitch_absolute(JUMP, int(points[0][0]), int(points[0][1]))
         for x, y in points.tolist():
@@ -194,10 +185,8 @@ def verify_written(plan: StitchPlan, reread: StitchPlan, options: WriteOptions) 
         )
     if len(expected) == 0:
         return
-    offset = np.zeros(2)
-    if options.centre:
-        offset = np.round(np.array(plan.bounds.centre) * UNITS_PER_MM) / UNITS_PER_MM
-    if not np.array_equal(to_units(expected.xy - offset), to_units(actual.xy)):
+    offset = plan.bounds.offset_in_units(options.centre)
+    if not np.array_equal(to_units(expected.xy) - offset, to_units(actual.xy)):
         raise FormatError("verification failed: stitch positions differ after reading back")
     # DST encodes stops as colour changes. Both must occur at the intended stitch.
     if not np.array_equal(expected.block, actual.block):

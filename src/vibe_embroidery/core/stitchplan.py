@@ -16,6 +16,17 @@ import numpy as np
 
 from vibe_embroidery.core.threads import Thread
 
+# Both machine formats count in steps of 0.1 mm.
+UNITS_PER_MM = 10.0
+
+
+def to_units(points: np.ndarray) -> np.ndarray:
+    """Round half units in the same direction, even after turning a whole design.
+
+    The small allowance covers decimal fractions that cannot be stored exactly.
+    """
+    return np.floor(points * UNITS_PER_MM + 0.5 + 1e-6).astype(int)
+
 
 class Lead(enum.Enum):
     """How the needle travels from the previous run to the start of a run."""
@@ -128,11 +139,22 @@ class Bounds:
     def centre(self) -> tuple[float, float]:
         return (self.min_x + self.max_x) / 2.0, (self.min_y + self.max_y) / 2.0
 
+    def limits_in_units(self) -> np.ndarray:
+        """The two extreme corners after rounding the individual stitches."""
+        return to_units(np.array([[self.min_x, self.min_y], [self.max_x, self.max_y]]))
+
+    def offset_in_units(self, centre: bool) -> np.ndarray:
+        """Move the rounded stitches together, with an odd unit on the positive side."""
+        if not centre:
+            return np.zeros(2, dtype=int)
+        low, high = self.limits_in_units()
+        return (low + high) // 2
+
     def required_field(self, centre: bool) -> tuple[float, float]:
-        """Size of a hoop that contains the design at its intended position."""
-        if centre:
-            return self.width, self.height
-        return 2 * max(-self.min_x, self.max_x), 2 * max(-self.min_y, self.max_y)
+        """Hoop size in mm needed by the stitches at their actual machine positions."""
+        low, high = self.limits_in_units() - self.offset_in_units(centre)
+        width, height = 2 * np.maximum(-low, high) / UNITS_PER_MM
+        return float(width), float(height)
 
     @staticmethod
     def of(points: np.ndarray) -> Bounds:

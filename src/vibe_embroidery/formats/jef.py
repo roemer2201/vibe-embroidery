@@ -29,23 +29,20 @@ import io
 import struct
 from datetime import datetime
 
-import numpy as np
 import pystitch
 from pystitch import EmbPattern
 from pystitch.JefReader import read_jef_stitches
 
 from vibe_embroidery.core.hoops import JEF_PLACEHOLDER, HoopCodeChoice, choose_jef_code
-from vibe_embroidery.core.stitchplan import StitchPlan
+from vibe_embroidery.core.stitchplan import UNITS_PER_MM, StitchPlan
 from vibe_embroidery.core.threads import Thread, default_threads, janome_chart
 from vibe_embroidery.formats.base import (
-    UNITS_PER_MM,
     DesignFile,
     FileInfo,
     FormatError,
     WriteOptions,
     pattern_to_plan,
     plan_to_pattern,
-    to_units,
 )
 
 _HEADER_SIZE = 0x74
@@ -136,23 +133,16 @@ def encode(plan: StitchPlan, options: WriteOptions) -> tuple[bytes, HoopCodeChoi
     if not 0 <= choice.code <= 0xFFFFFFFF:
         raise FormatError("invalid JEF hoop code: {code}", code=choice.code)
     struct.pack_into("<I", data, _HOOP_CODE_OFFSET, choice.code)
-    _write_extents(data, plan, options)
+    # For centred designs pystitch already uses the span of the rounded stitches.
+    if not options.centre:
+        _write_extents(data, plan)
     return bytes(data), choice
 
 
-def _write_extents(data: bytearray, plan: StitchPlan, options: WriteOptions) -> None:
-    """Correct the extents the library writes.
-
-    The library assumes a centred design, for which the values below equal its own.
-    """
-    if options.centre:
-        half_width = round(round(plan.bounds.width * UNITS_PER_MM) / 2)
-        half_height = round(round(plan.bounds.height * UNITS_PER_MM) / 2)
-        sides = (half_width, half_height, half_width, half_height)
-    else:
-        b = plan.bounds
-        low, high = to_units(np.array([[b.min_x, b.min_y], [b.max_x, b.max_y]])).tolist()
-        sides = (-low[0], -low[1], high[0], high[1])
+def _write_extents(data: bytearray, plan: StitchPlan) -> None:
+    """Correct the library's symmetric extents for an off-centre design."""
+    low, high = plan.bounds.limits_in_units().tolist()
+    sides = (-low[0], -low[1], high[0], high[1])
     values: list[int] = list(sides)
     for width, height in ((110, 110), (50, 50), (140, 200), (140, 200)):
         half = (round(width * 5), round(height * 5))

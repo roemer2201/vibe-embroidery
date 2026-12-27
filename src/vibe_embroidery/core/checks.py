@@ -97,7 +97,7 @@ def _check_size(plan: StitchPlan, document: Document, centre: bool | None) -> li
     width, height = bounds.required_field(centre is not False)
     if not hoop.fits(width, height):
         values = {"width": bounds.width, "height": bounds.height, "hoop": hoop.label.strip()}
-        code = "position" if hoop.fits(bounds.width, bounds.height) else "hoop"
+        code = "position" if hoop.fits(*bounds.required_field(centre=True)) else "hoop"
         issues.append(Issue(Severity.ERROR, code, values))
         other = smallest_hoop(width, height)
         if other is not None:

@@ -58,6 +58,48 @@ def test_quarter_turns_keep_the_distances_of_all_stitches(rng, file_format, cent
     np.testing.assert_allclose(found, np.diff(points, axis=0) @ turn[:, :2].T, atol=1e-9)
 
 
+@pytest.mark.parametrize("file_format", FORMATS, ids=lambda f: f.id)
+@pytest.mark.parametrize("shift", [-0.05, 0.05, 2.45])
+def test_centring_on_half_units_keeps_the_whole_design_in_the_hoop(file_format, shift):
+    points = np.array([[-100, -25], [0, 0], [100, 25]]) + np.array([shift, -shift])
+    plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
+    data, _ = encode_design(plan, file_format, WriteOptions(hoop=get_hoop("SQ20b")))
+    result = file_format.decode(data, "").plan
+    np.testing.assert_array_equal(result.flat.xy, [[-100, -25], [0, 0], [100, 25]])
+    if file_format == JEF:
+        assert struct.unpack_from("<4i", data, 36) == (1000, 250, 1000, 250)
+
+
+@pytest.mark.parametrize("centre", [True, False])
+def test_jef_hoop_and_extents_follow_the_rounded_stitches(centre):
+    points = np.array([[-25.05, -25.05], [25.01, 25.01]])
+    plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
+    data, report = encode_design(plan, JEF, WriteOptions(centre=centre))
+    np.testing.assert_array_equal(JEF.decode(data).plan.flat.xy, [[-25, -25], [25, 25]])
+    assert report.hoop.code == 1
+    assert struct.unpack_from("<4i", data, 36) == (250,) * 4
+    assert struct.unpack_from("<4i", data, 68) == (0,) * 4
+
+
+def test_centred_header_uses_the_span_of_the_rounded_stitches():
+    points = np.array([[-2.06, -2.26], [2.06, 2.26]])
+    plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
+    data, _ = encode_design(plan, JEF, WriteOptions())
+    assert struct.unpack_from("<4i", data, 36) == (21, 23, 21, 23)
+
+
+@pytest.mark.parametrize("file_format", FORMATS, ids=lambda f: f.id)
+def test_centring_an_odd_span_is_stable_across_exports(file_format):
+    points = np.array([[-15.1, 0], [0, 0], [14.8, 0.1]])
+    plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
+    data, _ = encode_design(plan, file_format, WriteOptions())
+    first = file_format.decode(data, "").plan
+    data, _ = encode_design(first, file_format, WriteOptions())
+    second = file_format.decode(data, "").plan
+    np.testing.assert_array_equal(second.flat.xy, first.flat.xy)
+    assert first.bounds.required_field(centre=False) == plan.bounds.required_field(centre=True)
+
+
 def test_jef_keeps_thread_colours(sample_plan):
     data, _ = encode_design(sample_plan, JEF, WriteOptions())
     threads = [b.thread for b in JEF.decode(data, "").plan.colour_blocks]
