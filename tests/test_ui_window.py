@@ -13,12 +13,13 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
 from shapely.geometry import MultiPolygon, Point, box
 
 from ui_helpers import BLACK, BLUE, RED, settle, square
-from vibe_embroidery.core.checks import Issue, Severity
+from vibe_embroidery.core.checks import Issue, Severity, check_plan
 from vibe_embroidery.core.config import Config
 from vibe_embroidery.core.document import Document
 from vibe_embroidery.core.elements import ShapeElement, StitchElement, StitchSettings, StitchType
 from vibe_embroidery.core.errors import AppError
 from vibe_embroidery.core.project_io import load_project
+from vibe_embroidery.core.stitchplan import StitchRun
 from vibe_embroidery.digitize.planner import Planner
 from vibe_embroidery.formats import WriteOptions, write_design
 from vibe_embroidery.ui import i18n, main_window
@@ -565,6 +566,15 @@ def test_design_page(window, dialogs, monkeypatch):
     assert "120" in page.hoop.currentText()
 
 
+def test_chosen_hoop_takes_the_design_after_rounding():
+    line = np.array([[0.02, 0.0], [200.06, 139.9]])  # 200.04 mm, but 200.1 mm in the file
+    document = Document(hoop_id="SQ20b").add([StitchElement((StitchRun(line),), RED)])
+    chosen = main_window.with_fitting_hoop(document)
+    assert chosen.hoop_id == "MB_M1"
+    codes = [issue.code for issue in check_plan(Planner().plan(chosen), chosen)]
+    assert "hoop" not in codes
+
+
 def test_info_panel_lists_problems(window, qtbot):
     window.add_elements([square(size=300)], "huge", "add")
     settle(qtbot, window)
@@ -578,6 +588,8 @@ def test_issue_texts_are_translated(qapp, dialogs):
     try:
         issue = Issue(Severity.WARNING, "applique_small", {"name": "Red"})
         assert "Rot" in issue_text(issue)
+        values = {"width": 200.1, "height": 139.9, "hoop": "SQ20b"}
+        assert "(200,1 x 139,9 mm)" in issue_text(Issue(Severity.ERROR, "hoop", values))
         assert i18n.number(1.5) == "1,5"
         assert i18n.tr("unknown text") == "unknown text"
     finally:

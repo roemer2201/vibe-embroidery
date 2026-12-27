@@ -13,6 +13,11 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+# Files count in steps of 0.1 mm, so an odd number of steps cannot be centred exactly and
+# needs one step more. An own hoop of 182.9 mm still takes a design of 182.9 mm. For hoops of
+# whole millimetres this changes nothing, the next larger design needs 0.2 mm more.
+_TOLERANCE = 0.15
+
 
 @dataclass(frozen=True)
 class Hoop:
@@ -28,8 +33,9 @@ class Hoop:
     def label(self) -> str:
         return f"{self.name} ({self.width:g} x {self.height:g} mm)"
 
-    def fits(self, width: float, height: float, tolerance: float = 0.05) -> bool:
-        return width <= self.width + tolerance and height <= self.height + tolerance
+    def fits(self, width: float, height: float) -> bool:
+        """Whether the hoop provides this field, see Bounds.required_field()."""
+        return width <= self.width + _TOLERANCE and height <= self.height + _TOLERANCE
 
 
 HOOPS: tuple[Hoop, ...] = (

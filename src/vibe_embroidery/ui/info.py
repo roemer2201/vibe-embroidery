@@ -31,11 +31,12 @@ _ICONS = {
 
 
 def issue_text(issue: Issue) -> str:
-    values = {
-        key: tr(value) if isinstance(value, str) and value else value
-        for key, value in issue.values.items()
-    }
-    return tr(MESSAGES[issue.code], **values)
+    def text(value: object) -> object:
+        if isinstance(value, float):
+            return number(value)
+        return tr(value) if isinstance(value, str) and value else value
+
+    return tr(MESSAGES[issue.code], **{key: text(value) for key, value in issue.values.items()})
 
 
 def duration(minutes: float) -> str:

@@ -952,9 +952,9 @@ def _parts(element: Element) -> int:
 def with_fitting_hoop(document: Document) -> Document:
     """Choose a larger hoop if the design does not fit into the current one."""
     bounds = document.bounds_of()
-    if bounds is None or document.hoop.fits(bounds.width, bounds.height):
+    if bounds is None or document.hoop.fits(*(field := bounds.required_field(centre=True))):
         return document
-    hoop = smallest_hoop(bounds.width, bounds.height)
+    hoop = smallest_hoop(*field)
     return replace(document, hoop_id=hoop.id) if hoop is not None else document
 
 

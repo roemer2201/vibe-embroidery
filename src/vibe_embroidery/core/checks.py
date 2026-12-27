@@ -40,7 +40,7 @@ class Severity(enum.Enum):
 MESSAGES: dict[str, str] = {
     "empty": "The design contains no stitches.",
     "empty_shape": "The outline of element {number} is empty. This element will be skipped.",
-    "hoop": "The design ({width:.0f} x {height:.0f} mm) does not fit into the hoop {hoop}.",
+    "hoop": "The design ({width} x {height} mm) does not fit into the hoop {hoop}.",
     "position": "At its current position the design extends outside the hoop {hoop}.",
     "placeholder": "The JEF file uses the placeholder {code} for the hoop. "
     "The machine may not show the file.",
@@ -52,7 +52,7 @@ MESSAGES: dict[str, str] = {
     "stitches": "{count} stitches are more than the machine accepts ({limit}).",
     "very_long": "{count} stitches are longer than {limit} mm and will be interrupted by jumps.",
     "long": "{count} stitches are longer than {limit} mm and may catch on things.",
-    "short": "{share:.0f} % of the stitches are shorter than {limit} mm. The thread may break.",
+    "short": "{share} % of the stitches are shorter than {limit} mm. The thread may break.",
     "dense": "Very dense places ({area} square millimetres). Needle or thread may break.",
     "applique_small": "The fabric piece {name} is narrow. Cutting it out will be difficult.",
     "applique_stops": "Switch off single colour sewing, so that the machine stops for the fabric.",
@@ -68,7 +68,9 @@ class Issue:
 
     @property
     def message(self) -> str:
-        return MESSAGES[self.code].format(**self.values)
+        # The window writes numbers as usual in its language, see ui/info.py.
+        values = {k: f"{v:.1f}" if isinstance(v, float) else v for k, v in self.values.items()}
+        return MESSAGES[self.code].format(**values)
 
 
 def check_plan(plan: StitchPlan, document: Document, *, centre: bool | None = True) -> list[Issue]:
@@ -96,7 +98,9 @@ def _check_size(plan: StitchPlan, document: Document, centre: bool | None) -> li
     bounds, hoop = plan.bounds, document.hoop
     width, height = bounds.required_field(centre is not False)
     if not hoop.fits(width, height):
-        values = {"width": bounds.width, "height": bounds.height, "hoop": hoop.label.strip()}
+        # Rounding can widen a design from 200.04 to 200.1 mm. The message has to show this.
+        size = bounds.size_in_file()
+        values = {"width": size[0], "height": size[1], "hoop": hoop.label.strip()}
         code = "position" if hoop.fits(*bounds.required_field(centre=True)) else "hoop"
         issues.append(Issue(Severity.ERROR, code, values))
         other = smallest_hoop(width, height)
@@ -127,7 +131,7 @@ def _check_lengths(plan: StitchPlan) -> list[Issue]:
     share = 100.0 * short.sum() / max(1, sewn.sum())
     if share > 3.0:
         x, y = flat.xy[int(np.argmax(short))].tolist()
-        values = {"share": share, "limit": f"{SHORT_STITCH:g}"}
+        values = {"share": round(share), "limit": f"{SHORT_STITCH:g}"}
         issues.append(Issue(Severity.WARNING, "short", values, (x, y)))
     return issues
 

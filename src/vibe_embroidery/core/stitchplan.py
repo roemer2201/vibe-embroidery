@@ -143,6 +143,12 @@ class Bounds:
         """The two extreme corners after rounding the individual stitches."""
         return to_units(np.array([[self.min_x, self.min_y], [self.max_x, self.max_y]]))
 
+    def size_in_file(self) -> tuple[float, float]:
+        """Width and height in mm after rounding the individual stitches."""
+        low, high = self.limits_in_units()
+        width, height = (high - low) / UNITS_PER_MM
+        return float(width), float(height)
+
     def offset_in_units(self, centre: bool) -> np.ndarray:
         """Move the rounded stitches together, with an odd unit on the positive side."""
         if not centre:

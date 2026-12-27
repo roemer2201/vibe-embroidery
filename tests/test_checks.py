@@ -44,8 +44,22 @@ def test_empty_design():
 def test_hoop_too_small_suggests_another_one():
     found = codes(Document(hoop_id="SQ14b").add([shape(box(0, 0, 150, 20))]))
     assert found["hoop"].severity is Severity.ERROR
-    assert "152 x" in found["hoop"].message or "150 x" in found["hoop"].message
+    assert re.search(r"\(15[0-2]\.\d x 2[0-2]\.\d mm\)", found["hoop"].message)
     assert "ASQ18b" in found["hoop_other"].message
+
+
+@pytest.mark.parametrize(("left", "width"), [(0, 200.1), (0.02, 200.04)])
+def test_message_shows_the_size_that_does_not_fit(left, width):
+    # The second design is only 200.1 mm wide in the file, after rounding its stitches.
+    found = codes(Document(hoop_id="SQ20b").add([stitches([[left, 0], [left + width, 139.9]])]))
+    assert "The design (200.1 x 139.9 mm) does not fit" in found["hoop"].message
+
+
+@pytest.mark.parametrize(("width", "fits"), [(182.8, True), (182.9, True), (183.1, False)])
+def test_own_hoop_takes_a_design_of_the_same_size(width, fits):
+    # An odd number of units cannot be centred exactly, which is no reason for an error.
+    document = Document(hoop_id="custom:182.9x182.9").add([stitches([[0, 0], [width, 100]])])
+    assert ("hoop" not in codes(document)) == fits
 
 
 def test_stitch_lengths():
