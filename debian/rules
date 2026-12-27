@@ -1,0 +1,42 @@
+#!/usr/bin/make -f
+# debian/rules for vibe-embroidery
+#
+# The program is not compiled here: packaging/build-package.sh has PyInstaller
+# create the bundle in build/dist first. This file only turns it into a package.
+
+PRIVATE = usr/lib/vibe-embroidery
+BUNDLE = build/dist/vibe-embroidery
+
+# PyInstaller also copies libraries of the build host into the bundle. The package
+# leaves them to the distribution, which keeps them up to date; dh_shlibdeps finds
+# the packages they come from. libpython is included in any case, because its version
+# has to match exactly.
+SYSTEM_LIBRARIES := $(shell \
+	find $(BUNDLE)/_internal -maxdepth 1 -type f -name 'lib*.so*' ! -name 'libpython*' \
+		-printf '%f\n' | sort | while read -r name; do \
+		if dpkg -S "*/$$name" > /dev/null 2>&1; then echo "$$name"; fi; done)
+
+%:
+	dh $@
+
+# pyproject.toml must not start a Python build.
+override_dh_auto_configure override_dh_auto_build override_dh_auto_test override_dh_auto_install:
+
+override_dh_auto_clean:
+	# The bundle in build/ is input, not a leftover.
+
+override_dh_install:
+	dh_install $(foreach name,$(SYSTEM_LIBRARIES),--exclude=_internal/$(name))
+	install -D -m 0644 src/vibe_embroidery/ui/data/icon.svg \
+		debian/vibe-embroidery/usr/share/icons/hicolor/scalable/apps/vibe-embroidery.svg
+
+override_dh_strip override_dh_dwz:
+	# PyInstaller appends the Python code to the start programs. Stripping would
+	# cut it off. The libraries are handled in vibe-embroidery.lintian-overrides.
+
+override_dh_makeshlibs:
+	# Private libraries are not meant for other packages.
+
+override_dh_shlibdeps:
+	# Libraries inside the bundle belong to no package.
+	dh_shlibdeps -l$(CURDIR)/debian/vibe-embroidery/$(PRIVATE)/_internal -- --ignore-missing-info

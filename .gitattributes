@@ -1,0 +1,4 @@
+# The same line ends on all systems, so that scripts also work after a checkout on Windows.
+* text=auto eol=lf
+*.ttf binary
+*.otf binary

@@ -1,0 +1,45 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: vibe-embroidery
+Source: https://github.com/roemer2201/vibe-embroidery
+Comment:
+ The package contains ready-made builds of the libraries listed below. Their
+ complete license texts are installed in
+ /usr/lib/vibe-embroidery/_internal/licenses.
+
+Files: *
+Copyright: 2026 the authors of Vibe Embroidery
+License: not-chosen-yet
+ The authors have not chosen a license yet. See the project page for the
+ current state.
+
+Files: src/vibe_embroidery/lettering/data/fonts/*
+Copyright: the authors named in the files *-OFL.txt next to the fonts
+License: OFL-1.1
+ The complete text is stored next to every font.
+
+Files: _internal/PySide6/* _internal/shiboken6/*
+Copyright: The Qt Company Ltd. and other contributors
+License: LGPL-3
+ On Debian systems, the complete text of the GNU Lesser General Public
+ License version 3 is in /usr/share/common-licenses/LGPL-3.
+
+Files: _internal/libpython*
+Copyright: Python Software Foundation
+License: PSF-2.0
+ The complete text is in _internal/licenses/python.
+
+Files: _internal/numpy/* _internal/scipy/* _internal/shapely/*
+Copyright: the NumPy, SciPy and Shapely developers
+License: BSD-3-Clause
+ The complete texts are in _internal/licenses.
+
+Files: _internal/PIL/*
+Copyright: Jeffrey A. Clark and contributors
+License: MIT-CMU
+ The complete text is in _internal/licenses/pillow.
+
+Files: _internal/uharfbuzz/*
+Copyright: the uharfbuzz and HarfBuzz developers
+License: Apache-2.0
+ On Debian systems, the complete text of the Apache License version 2.0 is
+ in /usr/share/common-licenses/Apache-2.0.

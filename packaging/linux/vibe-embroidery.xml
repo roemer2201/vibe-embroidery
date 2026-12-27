@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-vibe-embroidery">
+    <comment>Vibe Embroidery project</comment>
+    <comment xml:lang="de">Projekt von Vibe Embroidery</comment>
+    <sub-class-of type="application/gzip"/>
+    <glob pattern="*.vemb"/>
+  </mime-type>
+  <mime-type type="application/x-embroidery-jef">
+    <comment>Janome embroidery file</comment>
+    <comment xml:lang="de">Stickdatei (Janome)</comment>
+    <glob pattern="*.jef"/>
+    <glob pattern="*.jef+"/>
+  </mime-type>
+  <mime-type type="application/x-embroidery-dst">
+    <comment>Tajima embroidery file</comment>
+    <comment xml:lang="de">Stickdatei (Tajima)</comment>
+    <magic><match type="string" offset="0" value="LA:"/></magic>
+    <glob pattern="*.dst"/>
+  </mime-type>
+</mime-info>

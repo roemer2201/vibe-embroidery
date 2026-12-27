@@ -1,0 +1,25 @@
+Source: vibe-embroidery
+Section: graphics
+Priority: optional
+Maintainer: Vibe Embroidery <vibe-embroidery@localhost.invalid>
+Rules-Requires-Root: no
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Homepage: https://github.com/roemer2201/vibe-embroidery
+
+Package: vibe-embroidery
+# Contains compiled libraries, therefore one package per architecture.
+Architecture: amd64
+Depends: ${misc:Depends},
+         ${shlibs:Depends}
+Recommends: fonts-dejavu-core | fonts-liberation | fonts-ubuntu,
+            xdg-desktop-portal
+Description: create embroidery files from pictures and monograms
+ Vibe Embroidery shows, checks and creates files for embroidery machines in
+ the formats JEF (Janome) and DST (Tajima).
+ .
+ Logos, clip art and line drawings become embroidery or appliques made of
+ several layers of fabric. Monograms and lettering come with their own fonts
+ and frames. A simulation shows every stitch before the machine sews it.
+ .
+ Python, Qt and further libraries are included in a private directory.

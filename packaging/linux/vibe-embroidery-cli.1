@@ -1,0 +1,51 @@
+.TH VIBE-EMBROIDERY-CLI 1 "2026-12-24" "Vibe Embroidery 0.1.0"
+.SH NAME
+vibe-embroidery-cli \- inspect, convert and create embroidery files
+.SH SYNOPSIS
+.B vibe-embroidery-cli
+.I COMMAND
+.RI [ OPTIONS ]
+.SH DESCRIPTION
+Offers the functions of
+.BR vibe-embroidery (1)
+on the command line. Every command explains its options with
+.BR \-\-help .
+.SH COMMANDS
+.TP
+.B info
+Show size, stitches and colours of files, with
+.B \-\-json
+for other programs.
+.TP
+.B check
+Look for problems. The exit status is 1 if there are errors.
+.TP
+.B convert
+Convert embroidery files and projects.
+.TP
+.B picture
+Turn a picture into embroidery or appliques.
+.TP
+.B monogram
+Create a monogram or lettering.
+.TP
+.B list
+List hoops, fabrics, threads or fonts.
+.PP
+The extension of an output file decides what is written: .jef and .dst for the
+machine, .vemb for a project, .png for a picture, .pdf for a worksheet and .svg
+for a cutting template.
+.SH EXAMPLES
+.TP
+vibe-embroidery-cli convert flower.dst flower.jef
+Convert a file for Janome machines.
+.TP
+vibe-embroidery-cli picture logo.png logo.jef logo.pdf \-\-width 80 \-\-applique
+Turn a picture into an applique, 80 mm wide, with a worksheet.
+.TP
+vibe-embroidery-cli monogram ABC abc.jef \-\-layout round \-\-frame circle
+Create a round monogram.
+.SH ENVIRONMENT
+.TP
+.B VIBE_EMBROIDERY_CONFIG_DIR
+Directory for the settings instead of ~/.config/vibe-embroidery.

@@ -1,0 +1,6 @@
+vibe-embroidery (0.1.0) unstable; urgency=medium
+
+  * First version: view, check, convert and create DST and JEF files, from
+    pictures, line drawings, appliques and monograms.
+
+ -- Vibe Embroidery <vibe-embroidery@localhost.invalid>  Thu, 24 Dec 2026 18:00:00 +0000
