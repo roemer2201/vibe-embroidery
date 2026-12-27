@@ -8,7 +8,9 @@ computer of the user; they contain names and folders of files, but no texts of m
 from __future__ import annotations
 
 import contextlib
+import errno
 import faulthandler
+import itertools
 import logging
 import os
 import re
@@ -25,10 +27,12 @@ from vibe_embroidery.core.config import config_dir
 if os.name == "posix":
     import fcntl
 
+    _NO_LOCKS = {errno.ENOSYS, errno.ENOLCK, errno.EOPNOTSUPP, errno.ENOTSUP}
+
 _KEPT = 10  # starts
 _MOST_BYTES = 2_000_000  # per file; one older part of the same start is kept as well
 _FORMAT = "%(asctime)s %(levelname)-8s %(name)s: %(message)s"
-_LOG_NAME = re.compile(r"\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_\d+\.log", re.ASCII)
+_LOG_NAME = re.compile(r"\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_\d+(?:_\d+)?\.log", re.ASCII)
 
 log = logging.getLogger(__name__)
 
@@ -39,11 +43,11 @@ class _LogFile(RotatingFileHandler):
     def _open(self) -> TextIOWrapper:
         stream = open(  # noqa: SIM115 - FileHandler owns the stream until rollover or close.
             self.baseFilename,
-            "a",
+            "x",  # never append to a different start, even on a shared file system
             encoding=self.encoding,
             errors=self.errors,
             newline="\n",  # keep the byte count the same on Windows and Linux
-            opener=lambda path, flags: os.open(path, flags | getattr(os, "O_NOFOLLOW", 0), 0o600),
+            opener=lambda path, flags: os.open(path, flags, 0o600),
         )
         try:
             if os.name == "posix":
@@ -134,11 +138,17 @@ def start_logging() -> Path | None:
     sys.excepthook = _report
     threading.excepthook = _report_from_thread
 
-    path = log_dir() / f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_{os.getpid()}.log"
+    stem = f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_{os.getpid()}"
+    path = log_dir() / f"{stem}.log"
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        # File names on Linux may contain bytes that are no text.
-        file = _LogFile(path, "a", _MOST_BYTES, 1, "utf-8", errors="backslashreplace")
+        for number in itertools.count(1):
+            try:
+                # File names on Linux may contain bytes that are no text.
+                file = _LogFile(path, "a", _MOST_BYTES, 1, "utf-8", errors="backslashreplace")
+                break
+            except FileExistsError:
+                path = path.with_name(f"{stem}_{number}.log")
     except OSError as error:
         log.warning("cannot write a log: %s", error)
         return None
@@ -148,17 +158,33 @@ def start_logging() -> Path | None:
     return path
 
 
+def _writer_may_be_running(path: Path) -> bool:
+    """Best effort for local writers when the file system has no locks."""
+    pid = int(path.stem.split("_")[2])
+    if os.name != "posix" or pid <= 0:
+        return True
+    try:
+        os.kill(pid, 0)  # check for the process without sending a signal
+    except (ProcessLookupError, OverflowError):
+        return False
+    except OSError:
+        return True  # cannot establish that the process is gone
+    return True
+
+
 def _remove_old_files() -> None:
+    active = current_log()
     for old in log_files()[_KEPT:]:
+        if old == active:
+            continue
         with contextlib.suppress(OSError):
             if os.name == "posix":
                 with old.open("rb") as stream:
                     try:
                         fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
-                    except BlockingIOError:
-                        continue  # another window still writes into it
-                    except OSError:
-                        pass  # no locks here, but the folder must not grow without end
+                    except OSError as error:
+                        if error.errno not in _NO_LOCKS or _writer_may_be_running(old):
+                            continue
                     old.unlink()
             else:
                 # Windows refuses to remove the open file.

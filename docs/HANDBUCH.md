@@ -266,7 +266,9 @@ verwenden, Verzugsausgleich erhöhen.
 
 **Etwas funktioniert nicht, wie finde ich die Ursache?** **Hilfe > Protokoll anzeigen** zeigt, was die Anwendung
 getan hat und welche Fehler aufgetreten sind. Die Anwendung bewahrt die Protokolle der letzten zehn Starts auf.
-Solange ein Fenster geöffnet ist, bleibt auch sein Protokoll erhalten. Pro Start bleiben bis zu zwei Dateien
+Dateisperren schützen die Protokolle geöffneter Fenster. Unterstützt das Dateisystem keine Sperren, prüft die
+Anwendung stattdessen die lokale Prozessnummer. In einem gemeinsam genutzten Ordner kann sie dann laufende
+Sitzungen auf anderen Rechnern nicht zuverlässig erkennen. Pro Start bleiben bis zu zwei Dateien
 mit je 2 MB erhalten. Bei langen Protokollen zeigt das Fenster zuerst die neuesten Einträge.
 Mit **Ganzes Protokoll anzeigen** kannst du beide gespeicherten Teile prüfen. **Alles kopieren** kopiert
 alle gespeicherten Einträge des gewählten Starts, auch wenn du nur die Vorschau siehst.

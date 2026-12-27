@@ -135,6 +135,40 @@ def test_a_second_start_keeps_the_log_of_a_running_window(own_logging):
     assert backup.read_text() == "before rotation"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Windows needs no locks")
+@pytest.mark.parametrize("code", [errno.ENOLCK, errno.EIO, errno.EACCES])
+def test_lock_failure_does_not_remove_a_live_log(own_logging, code):
+    active = start_logging()
+    backup = active.with_suffix(".log.1")
+    backup.write_text("before rotation")
+    # A second instance cannot obtain a lock, or cannot tell why it failed.
+    script = (
+        "from vibe_embroidery.core import logfile\n"
+        "def unavailable(*args):\n"
+        f"    raise OSError({code}, 'lock failed')\n"
+        "logfile.fcntl.flock = unavailable\n"
+        "logfile._KEPT = 1\n"
+        "logfile.time.strftime = lambda *a: '2099-12-31_23-59-59'\n"
+        "assert logfile.start_logging()\n"
+    )
+    subprocess.run([sys.executable, "-c", script], check=True, timeout=30)
+    logging.getLogger("vibe_embroidery").info("still here")
+    assert active.exists() and "still here" in active.read_text(encoding="utf-8")
+    assert backup.read_text() == "before rotation"
+
+
+def test_reused_process_id_starts_a_separate_log(own_logging, monkeypatch):
+    monkeypatch.setattr(logfile.time, "strftime", lambda *_: "2026-12-25_12-34-56")
+    log_dir().mkdir(parents=True)
+    previous = log_dir() / f"2026-12-25_12-34-56_{os.getpid()}.log"
+    previous.write_text("previous start")
+    current = start_logging()
+    logging.getLogger("vibe_embroidery").info("new start")
+    assert previous.read_text() == "previous start"
+    assert current != previous and "new start" in current.read_text(encoding="utf-8")
+    assert set(log_files()) == {previous, current}
+
+
 @pytest.mark.skipif(os.name != "posix", reason="Unix permissions")
 def test_new_logs_are_private_even_with_a_shared_umask(own_logging, monkeypatch):
     monkeypatch.setattr(logfile, "_MOST_BYTES", 200)
@@ -158,12 +192,13 @@ def test_file_systems_without_locks_get_a_log_as_well(own_logging, monkeypatch, 
     monkeypatch.setattr(logfile.fcntl, "flock", flock)
     monkeypatch.setattr(logfile, "_KEPT", 2)
     log_dir().mkdir(parents=True)
+    # Avoid real system PIDs on runners where the lock fallback checks the process.
     for day in (1, 2, 3):
-        (log_dir() / f"2026-01-0{day}_10-00-00_7.log").write_text("x")
+        (log_dir() / f"2026-01-0{day}_10-00-00_99999999.log").write_text("x")
     path = start_logging()
     logging.getLogger("vibe_embroidery").info("still recorded")
     assert "still recorded" in path.read_text(encoding="utf-8")
-    assert [p.name for p in log_files()] == [path.name, "2026-01-03_10-00-00_7.log"]
+    assert [p.name for p in log_files()] == [path.name, "2026-01-03_10-00-00_99999999.log"]
 
 
 def test_repeated_setup_does_not_duplicate_messages(own_logging):
