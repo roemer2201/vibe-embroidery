@@ -159,6 +159,30 @@ def test_no_remark_about_the_larger_size_if_the_design_fits(sample_plan, tmp_pat
 
 
 @pytest.mark.parametrize(
+    ("learned", "width", "height", "status"),
+    [
+        ("RE36b", 220, 0, 0),
+        ("RE36b", 232, 0, 1),
+        ("RE36b", 100, 300, 0),
+        ("MB_M1", 232, 0, 0),
+        ("MB_M1", 100, 300, 1),
+    ],
+)
+def test_learned_code_four_only_extends_the_check_for_a_fitting_hoop(
+    tmp_path, capsys, learned, width, height, status
+):
+    Config(hoop_codes={learned: 4}).save()
+    points = np.linspace([0, 0], [width, height], 101)
+    plan = StitchPlan.from_steps([PlanStep(janome_chart()[0], StitchRun(points))])
+    path = tmp_path / "learned.jef"
+    write_design(plan, path, WriteOptions(hoop_code=4))
+    assert main(["check", str(path)]) == status
+    assert ("too wide for the SQ20b" in capsys.readouterr().out) == (width > 200)
+    assert main(["check", str(path), "--hoop", "SQ20b"]) == 1
+    assert "Depending on the source" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
     ("left", "right", "status"),
     [(-70, 110, 0), (-115, 115, 0), (-114, 116, 1), (-116, 116, 1)],
 )

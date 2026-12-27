@@ -101,15 +101,18 @@ KNOWN_JEF_HOOPS: tuple[tuple[int, float, float], ...] = (
 )
 # JPX files that a partner of Janome offers for the RE36b contain this instead of a code.
 JEF_PLACEHOLDER = 0xFFFF
-# The wider interpretation of code 4 in [F1], not an additional MC 550E hoop.
-_WIDE_CODE_4 = custom_hoop(230, 200)
+# Code 4 has two published sizes. The wider one in [F1] is not an MC 550E hoop.
+SQ20B = get_hoop("SQ20b")
+WIDE_CODE_4 = custom_hoop(230, 200)
 
 
-def hoop_for_jef_code(code: int, learned: Mapping[str, int], width: float = 0) -> Hoop | None:
-    """Resolve a file's code using the field width required at the saved position.
+def hoop_for_jef_code(
+    code: int, learned: Mapping[str, int], width: float = 0, height: float = 0
+) -> Hoop | None:
+    """Resolve a file's code using the field required at the saved position.
 
-    For code 4 the sources disagree. Beyond 200 mm only the 230 x 200 interpretation
-    could fit. Falling back to any large hoop would also accept the 240 mm MB frame.
+    A learned code 4 may explain a larger design. Keep the published limit if none
+    of the learned hoops fits, so an unrelated large hoop cannot mask an error.
     """
     if code == JEF_PLACEHOLDER:
         return None
@@ -117,11 +120,14 @@ def hoop_for_jef_code(code: int, learned: Mapping[str, int], width: float = 0) -
     for hoop_id, value in learned.items():
         if value == code and (hoop := get_hoop(hoop_id)).id == hoop_id:
             matches.append(hoop)
+    if code == SQ20B.jef_code:
+        standard = WIDE_CODE_4 if width > SQ20B.width else SQ20B
+        if standard.fits(width, height):
+            return standard
+        return next((h for h in matches if h.fits(width, height)), standard)
     # B and RE20b share a code but have the same dimensions.
     if len({(h.width, h.height) for h in matches}) != 1:
         return None
-    if code == 4 and width > matches[0].width:
-        return _WIDE_CODE_4
     return matches[0]
 
 
@@ -146,4 +152,4 @@ def choose_jef_code(
     for code, max_width, max_height in KNOWN_JEF_HOOPS:
         if width <= max_width and height <= max_height:
             return HoopCodeChoice(code, True)
-    return HoopCodeChoice(4 if _WIDE_CODE_4.fits(width, height) else JEF_PLACEHOLDER, False)
+    return HoopCodeChoice(4 if WIDE_CODE_4.fits(width, height) else JEF_PLACEHOLDER, False)

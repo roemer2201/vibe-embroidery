@@ -232,8 +232,9 @@ etwa mit `vibe-embroidery-cli check motiv.jef --hoop RE20b`.
 
 Für den JEF-Code 4 sind zwei Rahmengrößen beschrieben. Wenn die gespeicherte Position mehr
 als 200 mm Breite erfordert, prüft `check` mit 230 × 200 mm und weist darauf hin, dass das
-Motiv für den SQ20b der MC 550E zu breit ist. Mit `--hoop SQ20b` gilt stets die Grenze von
-200 × 200 mm, ein zu breites Motiv ist dann ein Fehler.
+Motiv für den SQ20b der MC 550E zu breit ist. Passt das Motiv in keinen der beiden Rahmen,
+berücksichtigt `check` auch Rahmen, für die du den Code 4 selbst eingelesen hast. Der Hinweis
+zum SQ20b bleibt erhalten. Mit `--hoop SQ20b` gilt stets die Grenze von 200 × 200 mm.
 
 Die Endung der Ausgabedatei bestimmt, was entsteht. Mehrere Ausgaben auf einmal sind möglich:
 

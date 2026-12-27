@@ -24,6 +24,8 @@ from vibe_embroidery.core.hoops import (
     DEFAULT_HOOP_ID,
     HOOPS,
     JEF_PLACEHOLDER,
+    SQ20B,
+    WIDE_CODE_4,
     get_hoop,
     hoop_for_jef_code,
     smallest_hoop,
@@ -258,12 +260,12 @@ def _check(options: argparse.Namespace) -> int:
         if options.hoop:
             document = replace(document, hoop_id=options.hoop)
         elif code is not None:
-            field_width, _ = plan.bounds.required_field(centre=False)
-            usual, hoop = (hoop_for_jef_code(code, learned, w) for w in (0, field_width))
+            width, height = plan.bounds.required_field(centre=False)
+            hoop = hoop_for_jef_code(code, learned, width, height)
             document = replace(document, hoop_id=hoop.id) if hoop else document
-            if usual and hoop and usual != hoop:
-                other = f"{hoop.width:g} x {hoop.height:g} mm"
-                values = {"code": code, "hoop": usual.label, "other": other, "name": usual.name}
+            if code == SQ20B.jef_code and width > SQ20B.width:
+                other = f"{WIDE_CODE_4.width:g} x {WIDE_CODE_4.height:g} mm"
+                values = {"code": code, "hoop": SQ20B.label, "other": other, "name": SQ20B.name}
                 remarks.append(Issue(Severity.WARNING, "two_hoops", values))
         if code == JEF_PLACEHOLDER:
             remarks.append(Issue(Severity.WARNING, "placeholder", {"code": code}))
