@@ -26,8 +26,8 @@ from vibe_embroidery.imaging.lineart import (
     build_line_elements,
     trace_lines,
 )
-from vibe_embroidery.imaging.loader import Picture, PictureError, load_picture
-from vibe_embroidery.imaging.segment import remove_small, segment
+from vibe_embroidery.imaging.loader import Picture, PictureError, crop_margins, load_picture
+from vibe_embroidery.imaging.segment import TRANSPARENT, remove_small, segment
 from vibe_embroidery.imaging.shapes import centre_lines, extend_under, split_by_width
 from vibe_embroidery.imaging.vectorize import trace_areas
 
@@ -123,7 +123,14 @@ def test_unreadable_pictures(tmp_path, name):
 
 
 @pytest.mark.parametrize(
-    "quality", [{}, {"jpeg": 60}, {"jpeg": 85, "blur": 1.2}, {"size": 200, "jpeg": 70}]
+    "quality",
+    [
+        {},
+        {"jpeg": 60},
+        {"jpeg": 85, "blur": 1.2},
+        {"size": 200, "jpeg": 70},
+        {"size": 400, "jpeg": 50},
+    ],
 )
 def test_edges_do_not_produce_additional_colours(quality):
     result = segment(draw(target, **quality), 80.0)
@@ -160,6 +167,43 @@ def test_transparent_pictures_have_no_background():
     assert result.labels[0, 0] == -1
 
 
+@pytest.mark.parametrize("background", [WHITE, (0, 0, 0, 0)], ids=["paper", "transparent"])
+@pytest.mark.parametrize("with_blue", [False, True], ids=["square", "badge"])
+def test_cropping_does_not_make_the_motif_the_background(background, with_blue):
+    image = Image.new("RGBA", (1600, 1600), background)
+    image.paste(RED, (160, 160, 1440, 1440))
+    if with_blue:
+        image.paste(BLUE, (480, 480, 1120, 1120))
+    tracing = trace_graphic(crop_margins(Picture.from_image(image)), 60)
+    sewn = {area.rgb for area in tracing.areas if area.use is Use.EMBROIDER}
+    assert sewn == ({RED, BLUE} if with_blue else {RED})
+
+
+@pytest.mark.parametrize("colours", [0, 16], ids=["automatic", "manual"])
+def test_small_accent_keeps_its_colour_until_the_area_filter(colours):
+    image = Image.new("RGB", (1000, 1000), WHITE)
+    image.paste(BLUE, (100, 100, 900, 900))
+    image.paste(RED, (485, 485, 515, 515))  # 9 mm2, only 0.09 percent of the picture
+    picture = Picture.from_image(image)
+    result = segment(picture, 100, colours=colours, min_area=0.2)
+    centre = tuple(np.array(result.labels.shape) // 2)
+    assert result.palette[result.labels[centre]] == RED
+    filtered = segment(picture, 100, colours=colours, min_area=10)
+    assert filtered.palette[filtered.labels[centre]] == BLUE
+    assert RED not in filtered.palette
+
+
+def test_rare_accent_in_enlarged_picture():
+    image = Image.new("RGB", (100, 100), WHITE)
+    image.paste(BLUE, (10, 10, 90, 90))
+    image.paste(RED, (50, 50, 53, 53))
+    tracing = trace_graphic(Picture.from_image(image), 100, min_area=0.2)
+    accent = next(a for a in tracing.areas if a.geometry.contains(Point(1.5, 1.5)))
+    assert accent.use is Use.EMBROIDER
+    r, g, b = accent.rgb
+    assert r > 200 and max(g, b) < 60
+
+
 def test_small_specks_are_removed():
     labels = np.zeros((50, 50), dtype=np.int16)
     labels[10:12, 10:12] = 1
@@ -167,6 +211,20 @@ def test_small_specks_are_removed():
     cleaned = remove_small(labels, 20)
     assert not (cleaned == 1).any()
     assert (cleaned == 2).sum() == 100
+
+
+def test_all_patches_below_minimum_leave_nothing_to_sew():
+    board = np.indices((10, 10)).sum(axis=0) % 2
+    pixels = np.array([RED, BLUE], dtype=np.uint8)[board]
+    picture = Picture.from_image(
+        Image.fromarray(pixels).resize((120, 120), Image.Resampling.NEAREST)
+    )
+    assert len(segment(picture, 10, min_area=0.2).palette) == 2
+    tracing = trace_graphic(picture, 10, min_area=1.5)
+    assert (tracing.segmentation.labels == TRANSPARENT).all()
+    assert tracing.segmentation.background is None
+    assert tracing.areas == ()
+    assert build_elements(tracing, choices(tracing)) == []
 
 
 # Outlines -----------------------------------------------------------------------
