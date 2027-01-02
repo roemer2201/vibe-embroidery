@@ -77,6 +77,49 @@ def test_line_drawing(tmp_path, capsys):
     assert read_design(tmp_path / "ring.dst").plan.stats.bounds.width == pytest.approx(100, abs=2)
 
 
+def test_min_area_filters_lines_in_exported_files(tmp_path):
+    image = Image.new("L", (480, 360), 255)
+    image.paste(0, (24, 24, 456, 42))  # 36 x 1.5 mm
+    image.paste(0, (216, 288, 264, 306))  # 4 x 1.5 mm
+    source = tmp_path / "lines.png"
+    image.save(source)
+    for minimum, expected_height in (("0.2", 22), ("20", 0)):
+        paths = [tmp_path / f"lines-{minimum}.{suffix}" for suffix in ("jef", "dst")]
+        command = ["picture", str(source), *map(str, paths), "--lines", "--keep-margins"]
+        assert main([*command, "--width", "40", "--min-area", minimum]) == 0
+        for path in paths:
+            bounds = read_design(path).plan.bounds
+            assert bounds.height == pytest.approx(expected_height, abs=0.5)
+            assert bounds.width == pytest.approx(36, abs=0.5)
+
+
+def test_default_min_area_depends_on_picture_mode(tmp_path):
+    image = Image.new("L", (480, 360), 255)
+    image.paste(0, (24, 24, 456, 42))
+    image.paste(0, (210, 288, 234, 294))  # 1 mm2, between the two defaults
+    source = tmp_path / "detail.png"
+    image.save(source)
+    for mode, expected_height in ((["--lines"], 22), ([], 1.5)):
+        path = tmp_path / "detail.dst"
+        assert (
+            main(["picture", str(source), str(path), "--width", "40", "--keep-margins", *mode]) == 0
+        )
+        assert read_design(path).plan.bounds.height == pytest.approx(expected_height, abs=0.5)
+
+
+def test_empty_result_does_not_replace_a_design(tmp_path, capsys):
+    image = Image.new("RGB", (120, 120), "red")
+    image.paste("blue", (60, 0, 120, 120))
+    path = tmp_path / "halves.png"
+    image.save(path)
+    target = tmp_path / "previous.jef"
+    target.write_bytes(b"keep")
+    command = ["picture", str(path), str(target), "--width", "10", "--min-area", "60"]
+    assert main(command) == 1
+    assert "nothing to sew" in capsys.readouterr().err
+    assert target.read_bytes() == b"keep"
+
+
 def test_info(tmp_path, capsys):
     path = tmp_path / "x.jef"
     main(["monogram", "Hi", str(path)])
@@ -283,7 +326,13 @@ def test_wrong_arguments(capsys):
 
 @pytest.mark.parametrize(
     ("flag", "value"),
-    [("--width", "0"), ("--width", "-1"), ("--scale", "nan"), ("--colours", "-1")],
+    [
+        ("--width", "0"),
+        ("--width", "-1"),
+        ("--scale", "nan"),
+        ("--colours", "-1"),
+        ("--min-area", "-1"),
+    ],
 )
 def test_invalid_picture_options_are_rejected_before_loading(flag, value, capsys):
     with pytest.raises(SystemExit) as stopped:

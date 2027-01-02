@@ -14,6 +14,8 @@ from vibe_embroidery.core.errors import AppError
 RASTER_EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tif", ".tiff")
 VECTOR_EXTENSIONS = (".svg", ".svgz")
 EXTENSIONS = RASTER_EXTENSIONS + VECTOR_EXTENSIONS
+RGBA = tuple[int, int, int, int]
+MARGIN_TOLERANCE = 40  # maximum difference in any RGB channel
 
 # Vector graphics are drawn at this size; pictures beyond _MAX_SIDE are reduced.
 _VECTOR_SIDE = 2400
@@ -30,6 +32,7 @@ class Picture:
 
     pixels: np.ndarray
     name: str = ""
+    margin: RGBA | None = None  # original paper colour or transparency before cropping
 
     @property
     def width(self) -> int:
@@ -74,16 +77,21 @@ def crop_margins(picture: Picture) -> Picture:
         colour = np.median(corners[:, :3], axis=0)
         if np.abs(corners[:, :3] - colour).max() > 24:
             return picture  # the corners differ: there is no uniform background
-        filled = opaque & (np.abs(pixels[..., :3] - colour).max(axis=-1) > 40)
+        filled = opaque & (np.abs(pixels[..., :3] - colour).max(axis=-1) > MARGIN_TOLERANCE)
+        margin = (int(colour[0]), int(colour[1]), int(colour[2]), 255)
     else:
         filled = opaque
+        margin = (0, 0, 0, 0)
     rows, columns = np.flatnonzero(filled.any(axis=1)), np.flatnonzero(filled.any(axis=0))
     if len(rows) < 2 or len(columns) < 2:
         return picture
-    # One pixel of background remains, so that it is still recognised as such.
+    if rows[0] == columns[0] == 0 and (rows[-1] + 1, columns[-1] + 1) == opaque.shape:
+        return picture  # no full row or column of background
+    # Keep one pixel around the motif. It may disappear when the picture is resampled,
+    # so remember which colour (if any) can still be the background.
     top, bottom = max(0, rows[0] - 1), rows[-1] + 2
     left, right = max(0, columns[0] - 1), columns[-1] + 2
-    return Picture(picture.pixels[top:bottom, left:right], picture.name)
+    return Picture(picture.pixels[top:bottom, left:right], picture.name, margin)
 
 
 def _load_svg(source: Path) -> Picture:

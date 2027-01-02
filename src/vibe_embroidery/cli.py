@@ -292,15 +292,16 @@ def _picture(options: argparse.Namespace) -> int:
     picture = load_picture(options.input)
     if not options.keep_margins:
         picture = crop_margins(picture)
+    # Leave each mode's own minimum in place unless the user supplied one.
+    minimum = {} if options.min_area is None else {"min_area": options.min_area}
     if options.lines:
-        line_options = LineOptions(style=options.line_style, passes=options.passes)
+        line_options = LineOptions(style=options.line_style, passes=options.passes, **minimum)
         lines = trace_lines(picture, options.width, line_options)
         elements = build_line_elements(lines, lines.thread, line_options)
     else:
         tracing = trace_graphic(
-            picture, options.width, options.colours, min_area=options.min_area,
-            applique=options.applique,
-        )  # fmt: skip
+            picture, options.width, options.colours, applique=options.applique, **minimum
+        )
         choices = [Choice(area.use, area.thread) for area in tracing.areas]
         elements = build_elements(tracing, choices, GraphicOptions(cover=options.cover))
     return _finish(elements, options.input.stem, options)
@@ -354,6 +355,13 @@ def _positive(text: str) -> float:
     value = _finite(text)
     if value <= 0:
         raise argparse.ArgumentTypeError("expected a positive number")
+    return value
+
+
+def _non_negative(text: str) -> float:
+    value = _finite(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError("expected a non-negative number")
     return value
 
 
@@ -484,8 +492,8 @@ def _parser() -> argparse.ArgumentParser:
         help=f"number of colours, up to {MAX_COLOURS} (default: automatic)",
     )
     picture.add_argument(
-        "--min-area", type=_finite, default=1.5, metavar="MM2",
-        help="ignore smaller areas (default: 1.5)",
+        "--min-area", type=_non_negative, metavar="MM2",
+        help="ignore smaller areas (default: 1.5 for graphics, 0.6 with --lines)",
     )  # fmt: skip
     picture.add_argument("--applique", action="store_true", help="large areas from fabric")
     _add_choice(picture, "--cover", CoverStitch, CoverStitch.SATIN, "edge of appliques")

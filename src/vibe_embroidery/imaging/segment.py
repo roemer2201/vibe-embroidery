@@ -7,6 +7,7 @@ smoothed or compressed pictures would otherwise produce.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -14,7 +15,7 @@ from PIL import Image, ImageFilter
 from scipy import ndimage
 
 from vibe_embroidery.core.threads import RGB, srgb_to_lab
-from vibe_embroidery.imaging.loader import Picture
+from vibe_embroidery.imaging.loader import MARGIN_TOLERANCE, RGBA, Picture
 
 TRANSPARENT = -1
 MAX_COLOURS = 16
@@ -24,6 +25,10 @@ _MAX_RESOLUTION = 12.0  # pixels per mm
 _AUTO_LIMIT = 12  # most colours the automatic mode proposes
 _SAME_COLOUR = 9.0  # Lab distance below which two shades count as one colour
 _SIMILAR_COLOUR = 13.0  # the same for the automatic number of colours
+# Stripes of one or two source pixels are never surrounded by their own colour, just like
+# the blends that compression leaves at edges. Only the amount tells them apart: such a
+# blend covers up to 0.12 % of a picture.
+_RARE = 0.0015
 
 
 @dataclass(frozen=True, eq=False)
@@ -76,15 +81,16 @@ def segment(
     if radius > 0:
         image = image.filter(ImageFilter.MedianFilter(2 * radius + 1))
     rgb = np.asarray(image)
-    palette_lab, palette_rgb = _find_palette(rgb, opaque, colours)
+    minimum = max(1.0, min_area * resolution**2)
+    palette_lab, palette_rgb = _find_palette(rgb, opaque, colours, grain, minimum)
     if len(palette_lab) == 0:
         labels = np.full(opaque.shape, TRANSPARENT, dtype=np.int16)
         return Segmentation(labels, (), resolution, None)
     labels = _nearest(rgb, palette_lab)
     labels[~opaque] = TRANSPARENT
     labels = _dissolve_blends(labels, rgb, palette_lab, grain)
-    labels = remove_small(labels, max(1.0, min_area * resolution**2))
-    background = _find_background(labels, len(palette_rgb))
+    labels = remove_small(labels, minimum)
+    background = _find_background(labels, palette_rgb, picture.margin)
     if background is not None:
         labels, palette_rgb = _separate_background(labels, palette_rgb, background)
 
@@ -102,7 +108,7 @@ def segment(
 
 
 def _find_palette(
-    rgb: np.ndarray, opaque: np.ndarray, colours: int
+    rgb: np.ndarray, opaque: np.ndarray, colours: int, grain: float, minimum: float
 ) -> tuple[np.ndarray, list[RGB]]:
     """Cluster the colours of the even areas; edges would only contribute blends."""
     step = max(1, round(max(rgb.shape[:2]) / 700))
@@ -110,15 +116,22 @@ def _find_palette(
     if not mask.any():
         return np.zeros((0, 3)), []
     lab = srgb_to_lab(small)
-    change = np.zeros(mask.shape)
-    for axis in (0, 1):
-        difference = np.sqrt((np.diff(lab, axis=axis) ** 2).sum(axis=-1))
-        before = [(0, 0), (0, 0)]
-        after = [(0, 0), (0, 0)]
-        before[axis], after[axis] = (1, 0), (0, 1)
-        change = np.maximum(change, np.pad(difference, before))
-        change = np.maximum(change, np.pad(difference, after))
-    even = mask & (change < 5.0)
+
+    def surrounded(radius: int) -> np.ndarray:
+        """Samples whose neighbourhood has the same colour."""
+        # Require a full neighbourhood. The outermost pixel may be a mix of paper
+        # and motif after cropping and resampling.
+        window = (2 * radius + 1, 2 * radius + 1, 1)
+        high = ndimage.maximum_filter(lab, size=window, mode="constant", cval=np.inf)
+        low = ndimage.minimum_filter(lab, size=window)
+        return mask & (((high - low) ** 2).sum(axis=-1) < 5.0**2)
+
+    even = surrounded(1)
+    # Look one source pixel around each sample to recognise blends on enlarged JPEG
+    # edges. Limit the window to the size of the smallest requested square detail.
+    half_side = math.sqrt(minimum) / (2 * step)
+    radius = max(1, int(min(math.ceil(grain / step), half_side)))
+    clean = surrounded(radius) if radius > 1 else even
     # Drawings with thin lines only have few even spots; then every pixel counts.
     chosen = even if even.sum() > 0.05 * mask.sum() else mask
     values = small[chosen]
@@ -129,18 +142,24 @@ def _find_palette(
     means = np.column_stack(
         [np.bincount(inverse, values[:, i].astype(float)) / counts for i in range(3)]
     )
+    certain = np.bincount(inverse, clean[chosen]) > 0
     order = np.argsort(-counts)[:400]
-    weights, means = counts[order].astype(float), means[order]
-    clusters = _merge(means, weights, colours, float(mask.sum()) * len(values) / mask.sum())
+    weights, means, certain = counts[order].astype(float), means[order], certain[order]
+    clusters = _merge(means, weights, certain, _RARE * len(values), colours)
     lab_clusters = srgb_to_lab(clusters)
     return lab_clusters, [
         (int(r), int(g), int(b)) for r, g, b in np.clip(np.rint(clusters), 0, 255)
     ]
 
 
-def _merge(means: np.ndarray, weights: np.ndarray, colours: int, total: float) -> np.ndarray:
-    """Agglomerative clustering of weighted colours."""
-    means, weights = means.copy(), weights.copy()
+def _merge(
+    means: np.ndarray, weights: np.ndarray, certain: np.ndarray, rare: float, colours: int
+) -> np.ndarray:
+    """Agglomerative clustering of weighted colours.
+
+    Colours that are not ``certain`` need at least the weight ``rare``.
+    """
+    means, weights, certain = means.copy(), weights.copy(), certain.copy()
     lab = srgb_to_lab(means)
     alive = np.ones(len(weights), dtype=bool)
     squared = ((lab[:, None, :] - lab[None, :, :]) ** 2).sum(axis=-1)
@@ -151,6 +170,7 @@ def _merge(means: np.ndarray, weights: np.ndarray, colours: int, total: float) -
         share = weights[j] / (weights[i] + weights[j])
         means[i] += share * (means[j] - means[i])
         weights[i] += weights[j]
+        certain[i] |= certain[j]
         lab[i] = srgb_to_lab(means[i])
         alive[j] = False
         distances = np.where(alive, ((lab - lab[i]) ** 2).sum(axis=1), np.inf)
@@ -173,11 +193,10 @@ def _merge(means: np.ndarray, weights: np.ndarray, colours: int, total: float) -
         if distance >= limit:
             break
         join(i, j)
-    # Traces of a colour, e.g. from compression, are not worth a thread change.
-    while alive.sum() > 1:
-        j = int(np.argmin(np.where(alive, weights, np.inf)))
-        if weights[j] >= 0.0015 * total:
-            break
+    # A rare colour may be a single, sewable accent. Let remove_small decide by
+    # connected area in the full label map, unless the colour may be a mere blend.
+    while alive.sum() > 1 and (doubtful := alive & ~certain & (weights < rare)).any():
+        j = int(np.argmin(np.where(doubtful, weights, np.inf)))
         join(int(np.argmin(squared[j])), j)
     wanted = min(colours, MAX_COLOURS) if colours else _AUTO_LIMIT
     while alive.sum() > max(1, wanted):
@@ -279,18 +298,27 @@ def remove_small(labels: np.ndarray, minimum: float) -> np.ndarray:
         sizes = np.bincount(found.ravel())
         sizes[0] = 0
         small |= (sizes < minimum)[found] & (found > 0)
-    if small.any() and not small.all():
+    if small.all():
+        # There is no surviving neighbour to take over these pixels.
+        result.fill(TRANSPARENT)
+    elif small.any():
         index = ndimage.distance_transform_edt(small, return_distances=False, return_indices=True)
         result[small] = labels[tuple(i[small] for i in index)]
     return result
 
 
-def _find_background(labels: np.ndarray, count: int) -> int | None:
-    """The colour along most of the border, unless the border is transparent."""
+def _find_background(labels: np.ndarray, palette: list[RGB], margin: RGBA | None) -> int | None:
+    """Find the original paper on the edge, guessing by majority only without a crop."""
     border = np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]])
-    if count == 0 or (border == TRANSPARENT).mean() > 0.4:
+    if not palette or (border == TRANSPARENT).mean() > 0.4:
         return None
-    share = np.bincount(border[border >= 0], minlength=count) / len(border)
+    share = np.bincount(border[border >= 0], minlength=len(palette)) / len(border)
+    if margin is not None:
+        if margin[3] == 0:
+            return None
+        distance = np.abs(np.asarray(palette) - margin[:3]).max(axis=1)
+        closest = int(np.argmin(np.where(share > 0, distance, np.inf)))
+        return closest if distance[closest] <= MARGIN_TOLERANCE else None
     best = int(np.argmax(share))
     return best if share[best] > 0.5 else None
 

@@ -56,7 +56,9 @@ Die Reiter über der Vorschau zeigen die fertigen Stiche, die erkannten Farbflä
 - **Anzahl der Farben:** "Automatisch" passt meistens. Zerfällt das Bild in zu viele ähnliche Farben, hilft
   eine feste Zahl.
 - **Glättung** beruhigt unsaubere Ränder, etwa bei stark komprimierten JPG-Bildern.
-- **Kleinste Fläche:** Alles darunter verschwindet. Größere Werte ergeben ruhigere Motive.
+- **Kleinste Fläche** gilt für jede zusammenhängende Farbfläche in der gewählten Stickgröße.
+  Der Standard ist 1,5 mm². Fehlen kleine Akzente, probiere einen kleineren Wert und vergleiche
+  die Reiter **Bild** und **Farben**. Liegen alle Flächen unter dem Grenzwert, bleibt die Vorschau leer.
 - **Farbliste:** Jede Farbe lässt sich sticken, als Applikation ausführen oder weglassen. Der Hintergrund ist
   schon auf "Weglassen" gestellt. Vorgeschlagen wird das ähnlichste Garn der Janome-Farbkarte.
 
@@ -222,6 +224,11 @@ noch nicht. Erscheint ein Motiv dafür nicht in der Liste, hilft derselbe Weg: E
 | `picture` | Bild in Stickerei oder Applikation umwandeln |
 | `monogram` | Monogramm oder Schriftzug erstellen |
 | `list` | Rahmen, Stoffe, Garne oder Schriften auflisten |
+
+Bei `picture` legt `--min-area` die kleinste Fläche in mm² fest. Ohne Angabe gelten 1,5 mm² für
+Farbflächen und 0,6 mm² für Strichzeichnungen (`--lines`). Mit `--min-area 0` schaltest du den
+Flächenfilter aus. Bleibt nichts zum Sticken übrig, endet der Befehl mit Rückgabewert 1 und
+schreibt keine Ausgabedatei.
 
 Beim Export zentriert die Anwendung das Motiv. Mit `--no-centre` bleibt die Position erhalten.
 `check` prüft bei JEF und JEF+ die gespeicherte Position im angegebenen Rahmen. Lässt sich die
