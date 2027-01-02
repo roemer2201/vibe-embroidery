@@ -204,6 +204,21 @@ def test_rare_accent_in_enlarged_picture():
     assert r > 200 and max(g, b) < 60
 
 
+@pytest.mark.parametrize("width", [1, 2])
+@pytest.mark.parametrize(("ground", "line"), [(BLUE, RED), (WHITE, BLUE)], ids=["patch", "paper"])
+def test_thin_stripe_in_a_small_picture_keeps_its_colour(ground, line, width):
+    # One or two pixels are never surrounded by their own colour, but 48 mm are worth sewing.
+    image = Image.new("RGB", (80, 80), WHITE)
+    image.paste(ground, (8, 8, 72, 72))
+    image.paste(line, (16, 30, 64, 30 + width))
+    result = segment(Picture.from_image(image), 80.0)
+    row, column = round((30 + width / 2) * result.resolution), result.labels.shape[1] // 2
+    found = np.array(result.palette[result.labels[row, column]])
+    # Enlarging the picture blends a single pixel a little with its surroundings.
+    assert np.abs(found - line).max() < 60
+    assert len(result.palette) == len({WHITE, ground, line})
+
+
 def test_small_specks_are_removed():
     labels = np.zeros((50, 50), dtype=np.int16)
     labels[10:12, 10:12] = 1

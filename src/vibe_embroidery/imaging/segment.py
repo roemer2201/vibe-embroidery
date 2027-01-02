@@ -25,6 +25,10 @@ _MAX_RESOLUTION = 12.0  # pixels per mm
 _AUTO_LIMIT = 12  # most colours the automatic mode proposes
 _SAME_COLOUR = 9.0  # Lab distance below which two shades count as one colour
 _SIMILAR_COLOUR = 13.0  # the same for the automatic number of colours
+# Stripes of one or two source pixels are never surrounded by their own colour, just like
+# the blends that compression leaves at edges. Only the amount tells them apart: such a
+# blend covers up to 0.12 % of a picture.
+_RARE = 0.0015
 
 
 @dataclass(frozen=True, eq=False)
@@ -112,17 +116,22 @@ def _find_palette(
     if not mask.any():
         return np.zeros((0, 3)), []
     lab = srgb_to_lab(small)
-    # Look one source pixel around each sample to reject blends on enlarged JPEG
+
+    def surrounded(radius: int) -> np.ndarray:
+        """Samples whose neighbourhood has the same colour."""
+        # Require a full neighbourhood. The outermost pixel may be a mix of paper
+        # and motif after cropping and resampling.
+        window = (2 * radius + 1, 2 * radius + 1, 1)
+        high = ndimage.maximum_filter(lab, size=window, mode="constant", cval=np.inf)
+        low = ndimage.minimum_filter(lab, size=window)
+        return mask & (((high - low) ** 2).sum(axis=-1) < 5.0**2)
+
+    even = surrounded(1)
+    # Look one source pixel around each sample to recognise blends on enlarged JPEG
     # edges. Limit the window to the size of the smallest requested square detail.
     half_side = math.sqrt(minimum) / (2 * step)
     radius = max(1, int(min(math.ceil(grain / step), half_side)))
-    width = 2 * radius + 1
-    # Require a full neighbourhood. The outermost pixel may be a mix of paper
-    # and motif after cropping and resampling.
-    window = (width, width, 1)
-    high = ndimage.maximum_filter(lab, size=window, mode="constant", cval=np.inf)
-    low = ndimage.minimum_filter(lab, size=window)
-    even = mask & (((high - low) ** 2).sum(axis=-1) < 5.0**2)
+    clean = surrounded(radius) if radius > 1 else even
     # Drawings with thin lines only have few even spots; then every pixel counts.
     chosen = even if even.sum() > 0.05 * mask.sum() else mask
     values = small[chosen]
@@ -133,18 +142,24 @@ def _find_palette(
     means = np.column_stack(
         [np.bincount(inverse, values[:, i].astype(float)) / counts for i in range(3)]
     )
+    certain = np.bincount(inverse, clean[chosen]) > 0
     order = np.argsort(-counts)[:400]
-    weights, means = counts[order].astype(float), means[order]
-    clusters = _merge(means, weights, colours)
+    weights, means, certain = counts[order].astype(float), means[order], certain[order]
+    clusters = _merge(means, weights, certain, _RARE * len(values), colours)
     lab_clusters = srgb_to_lab(clusters)
     return lab_clusters, [
         (int(r), int(g), int(b)) for r, g, b in np.clip(np.rint(clusters), 0, 255)
     ]
 
 
-def _merge(means: np.ndarray, weights: np.ndarray, colours: int) -> np.ndarray:
-    """Agglomerative clustering of weighted colours."""
-    means, weights = means.copy(), weights.copy()
+def _merge(
+    means: np.ndarray, weights: np.ndarray, certain: np.ndarray, rare: float, colours: int
+) -> np.ndarray:
+    """Agglomerative clustering of weighted colours.
+
+    Colours that are not ``certain`` need at least the weight ``rare``.
+    """
+    means, weights, certain = means.copy(), weights.copy(), certain.copy()
     lab = srgb_to_lab(means)
     alive = np.ones(len(weights), dtype=bool)
     squared = ((lab[:, None, :] - lab[None, :, :]) ** 2).sum(axis=-1)
@@ -155,6 +170,7 @@ def _merge(means: np.ndarray, weights: np.ndarray, colours: int) -> np.ndarray:
         share = weights[j] / (weights[i] + weights[j])
         means[i] += share * (means[j] - means[i])
         weights[i] += weights[j]
+        certain[i] |= certain[j]
         lab[i] = srgb_to_lab(means[i])
         alive[j] = False
         distances = np.where(alive, ((lab - lab[i]) ** 2).sum(axis=1), np.inf)
@@ -178,7 +194,10 @@ def _merge(means: np.ndarray, weights: np.ndarray, colours: int) -> np.ndarray:
             break
         join(i, j)
     # A rare colour may be a single, sewable accent. Let remove_small decide by
-    # connected area in the full label map, not by the share of palette samples.
+    # connected area in the full label map, unless the colour may be a mere blend.
+    while alive.sum() > 1 and (doubtful := alive & ~certain & (weights < rare)).any():
+        j = int(np.argmin(np.where(doubtful, weights, np.inf)))
+        join(int(np.argmin(squared[j])), j)
     wanted = min(colours, MAX_COLOURS) if colours else _AUTO_LIMIT
     while alive.sum() > max(1, wanted):
         _, i, j = closest(ward=True)
